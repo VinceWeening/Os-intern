@@ -32,6 +32,8 @@ describe('sign-in name', () => {
   it('maps a username onto the reserved no-mail domain and keeps e-mail addresses', () => {
     expect(loginEmail(' Kassa-Heiloo ')).toBe(`kassa-heiloo@${USERNAME_DOMAIN}`);
     expect(loginEmail('naam@voorbeeld.nl')).toBe('naam@voorbeeld.nl');
-    for (const value of ['', 'a', 'kassa heiloo', '-kassa', 'x'.repeat(41)]) expect(loginEmail(value)).toBeNull();
+    // Since 9 November 2026 a space counts as a hyphen, so "Kassa Heiloo" works too.
+    expect(loginEmail('kassa heiloo')).toBe(`kassa-heiloo@${USERNAME_DOMAIN}`);
+    for (const value of ['', 'a', '-kassa', 'kassa/heiloo', 'x'.repeat(41)]) expect(loginEmail(value)).toBeNull();
   });
 });

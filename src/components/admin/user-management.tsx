@@ -8,7 +8,9 @@ import type {
   ManagedUser,
 } from "@/lib/supabase/database.types";
 
+import { usernameOf } from "@/lib/auth/access";
 import { UserEditor } from "./user-editor";
+import { UserCreate } from "./user-create";
 import { RoleEditor } from "./role-editor";
 
 type Props = {
@@ -29,6 +31,7 @@ export function UserManagement({
 }: Props) {
   const [tab, setTab] = useState<"users" | "roles" | "history">("users");
   const [userId, setUserId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [roleId, setRoleId] = useState<string | null>(null);
   const [newRole, setNewRole] = useState(false);
   const [search, setSearch] = useState("");
@@ -57,6 +60,7 @@ export function UserManagement({
             onClick={() => {
               setTab(key);
               setUserId(null);
+              setCreating(false);
               setRoleId(null);
               setNewRole(false);
             }}
@@ -83,11 +87,24 @@ export function UserManagement({
                 onChange={(event) => setSearch(event.target.value)}
               />
             </div>
-            <p className="form-help">
-              Accounts worden voorlopig vooraf in Supabase aangemaakt. Daarna
-              kun je ze hier activeren en een rol geven.
-            </p>
+            <button
+              className="button primary"
+              onClick={() => {
+                setUserId(null);
+                setSavedMessage("");
+                setCreating(true);
+              }}
+            >
+              ＋ Gebruiker toevoegen
+            </button>
           </div>
+          {creating ? (
+            <UserCreate
+              roles={roles}
+              locations={locations}
+              onClose={() => setCreating(false)}
+            />
+          ) : null}
           <div className="user-list">
             {filtered.map((item) => {
               const itemRole = roles.find((r) => r.id === item.access_role_id);
@@ -99,7 +116,11 @@ export function UserManagement({
                     </span>
                     <div>
                       <h2>{item.full_name || "Nog in te richten"}</h2>
-                      <p>{item.email}</p>
+                      <p>
+                        {usernameOf(item.email)
+                          ? `Gebruikersnaam: ${usernameOf(item.email)}`
+                          : item.email}
+                      </p>
                     </div>
                   </div>
                   <div className="user-access">
@@ -128,7 +149,10 @@ export function UserManagement({
                   </div>
                   <button
                     className="button secondary"
-                    onClick={() => setUserId(item.id)}
+                    onClick={() => {
+                      setCreating(false);
+                      setUserId(item.id);
+                    }}
                   >
                     Bewerken →
                   </button>
@@ -266,7 +290,9 @@ export function UserManagement({
                       ? "Rol"
                       : event.entity_type === "form"
                         ? "Kasformulier"
-                        : "Gebruiker"}{" "}
+                        : event.entity_type === "settings"
+                          ? "Instelling"
+                          : "Gebruiker"}{" "}
                     — {event.reason}
                   </strong>
                 </summary>

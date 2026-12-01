@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { Karla, Roboto_Slab } from 'next/font/google';
 import './globals.css';
+import './desktop-app.css';
+import { PagePerformance } from '@/components/page-performance';
+import { AppInstallation } from '@/components/install-app';
 
 // Karla as on the OS ordering site; a sturdy slab serif that matches the logo lettering.
 const karla = Karla({ subsets: ['latin'], variable: '--font-karla', display: 'swap' });
@@ -19,5 +22,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="nl" className={`${karla.variable} ${slab.variable}`}><body><a className="skip-link" href="#inhoud">Naar inhoud</a>{children}</body></html>;
+  return <html lang="nl" className={`${karla.variable} ${slab.variable}`}><body><AppInstallation><a className="skip-link" href="#inhoud">Naar inhoud</a>{children}<PagePerformance /></AppInstallation></body></html>;
 }

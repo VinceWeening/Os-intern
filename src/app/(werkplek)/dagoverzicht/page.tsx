@@ -1,3 +1,4 @@
+import { PageReady } from "@/components/page-performance";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -44,7 +45,7 @@ export default async function DailyPage({
       .maybeSingle(),
     supabase
       .from("cash_closings")
-      .select("*")
+      .select("*, cash_count_lines(denomination_cents, quantity)")
       .eq("location_id", location.id)
       .eq("work_date", date)
       .not("first_submitted_at", "is", null)
@@ -54,19 +55,12 @@ export default async function DailyPage({
     throw new Error("DAILY_OVERVIEW_UNAVAILABLE");
   const day = summary.data;
   const closing = cash.data;
-  const lines = closing
-    ? await supabase
-        .from("cash_count_lines")
-        .select("*")
-        .eq("closing_id", closing.id)
-    : null;
-  if (lines?.error) throw new Error("DAILY_CASH_UNAVAILABLE");
   const payload = closing
     ? validateDraft(
         closingToDraft(
           closing,
           Object.fromEntries(
-            (lines?.data ?? []).map((l) => [l.denomination_cents, l.quantity]),
+            (closing.cash_count_lines ?? []).map((l) => [l.denomination_cents, l.quantity]),
           ),
         ),
         false,
@@ -216,6 +210,7 @@ export default async function DailyPage({
           </p>
         )}
       </section>
+      <PageReady />
     </>
   );
 }

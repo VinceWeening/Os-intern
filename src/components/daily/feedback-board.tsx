@@ -47,7 +47,7 @@ export function FeedbackBoard({
                 description,
               });
               setResult(response);
-              if (response.success) {
+              if ("success" in response) {
                 requestId.current = null;
                 setTitle("");
                 setDescription("");

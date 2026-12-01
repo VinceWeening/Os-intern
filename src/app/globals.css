@@ -33,3 +33,48 @@
 /* Shared text areas match the other controls and keep the layout fixed. */
 textarea{display:block;min-height:112px;line-height:1.6;resize:none;overflow-y:auto;max-width:100%}
 textarea[aria-invalid="true"]{border-color:var(--bad)}
+
+/* Reserve the pending indicator's space so menu labels never jump. */
+.sidebar nav a { position: relative; }
+.nav-progress {
+  position: absolute;
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.nav-progress.is-pending { opacity: 1; animation: nav-spin .7s linear infinite; }
+@keyframes nav-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress.is-pending { animation: none; }
+}
+
+.navigation-progress {
+  position: fixed;
+  z-index: 50;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--line-strong);
+  pointer-events: none;
+  overflow: hidden;
+}
+.navigation-progress::after {
+  content: "";
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: var(--accent);
+  animation: navigation-slide 1s ease-in-out infinite alternate;
+}
+@keyframes navigation-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(185%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .navigation-progress::after { animation: none; width: 100%; }
+}
+@media print { .navigation-progress { display: none; } }

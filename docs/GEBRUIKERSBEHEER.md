@@ -68,6 +68,25 @@ Providerrequests hebben daarnaast een deadline van 12 seconden per verzoek. Schr
 
 De nieuwe beheerschermen zijn op desktop gecontroleerd. De Chrome-viewportoverride wijzigde de gemeten viewport niet, dus er is geen geslaagde mobiele browserproef voor deze uitbreiding geclaimd. Test op echte iPhone/iPad blijft onderdeel van de mobiele oplevering.
 
+## Gebruiker toevoegen en wachtwoord instellen (9 november 2026)
+
+Op verzoek van Vince: beheerders kunnen nu zelf accounts maken, zonder Supabase-dashboard. **Gebruikersbeheer → Gebruikers → ＋ Gebruiker toevoegen**: naam, rol, vestigingen, inloggen met **gebruikersnaam** (bijv. `kassa-heiloo`, geen mailbox nodig) of **e-mailadres**, en een voorgesteld tijdelijk wachtwoord (3×4 tekens, zonder verwarrende tekens). Na aanmaken zie je de inloggegevens één keer, met een kopieerknop. Bij **Bewerken** staat nu **Nieuw wachtwoord instellen**; dat activeert ook een account dat nooit is bevestigd. De authenticator-code blijft verplicht voor iedereen, ook voor het kassa-account (besluit Vince, 9 november).
+
+Achtergrond kassa-login: inloggen met een kassanaam gaf een foutmelding. Waarschijnlijke oorzaak: het account bestond niet met precies `<naam>@gebruiker.os-werkplek.invalid`, was niet bevestigd, of de naam bevatte een spatie. Nu: accounts met gebruikersnaam maakt de app zelf correct aan, een spatie telt als streepje ("Kassa Heiloo" = `kassa-heiloo`), de lijst toont de echte inlognaam en de loginpagina geeft per oorzaak een duidelijke melding. De Vercel-logs van de mislukte poging waren al verlopen (Hobby bewaart 1 uur), dus de exacte oorzaak is niet vastgesteld.
+
+**Hoe het veilig blijft:** de app zelf gebruikt nog steeds alleen de publishable key. Accounts aanmaken en wachtwoorden zetten gebeurt in de Supabase Edge Function `admin-users` (`supabase/functions/admin-users/`), die de geheime sleutel binnen Supabase houdt. De functie vraagt eerst met het token van de aanroeper aan de database of die een actieve beheerder met bevestigde authenticator is (`admin_may_manage_accounts`), en legt elke actie vast in het wijzigingslog (`admin_log_account_event`: alleen soort actie en inlognaam, nooit een wachtwoord). Rol en vestigingen gaan daarna via het bestaande `admin_save_user`. Mislukt die tweede stap, dan staat het account in de lijst als ‘Nog geen toegang’ en kun je het daar afmaken.
+
+**Eenmalig installeren** (testomgeving, met Supabase-CLI ingelogd):
+
+```powershell
+npx supabase db push
+npx supabase functions deploy admin-users --project-ref sbwypfyjqftodfmceast
+```
+
+Zonder deze stappen meldt het toevoegformulier dat de accountfunctie nog niet in Supabase staat; de rest van de app werkt gewoon. `verify_jwt` staat voor deze functie uit (`supabase/config.toml`), omdat de functie de aanroeper zelf controleert en ook met de nieuwe API-sleutels moet werken.
+
+Getest: invoerregels van de functie, wachtwoordvoorstel, inlognamen en de database-rechten (PGlite). Het formulier is visueel gecontroleerd met fictieve gegevens op 1280×1024 en 375×812. **Nog niet getest:** de echte Edge Function tegen Supabase; dat kan pas na de deploy.
+
 ## Persoonlijke extra rechten (2 november 2026)
 
 Via **Gebruikersbeheer → Bewerken → Extra rechten voor deze gebruiker** kan een beheerder per recht kiezen tussen permanent en een eindmoment. Het invoermoment gebruikt de tijdzone van het apparaat en wordt als absoluut tijdstip opgeslagen; het bestaande eindmoment wordt ook in Amsterdamse tijd getoond.
@@ -77,3 +96,21 @@ Dit blok heeft een eigen opslagknop en reden. Sla eventuele wijzigingen aan rol/
 De database controleert verval met de servertijd bij elke aanvraag. Er is geen taak of browserklok nodig die de rechten verwijdert. Een reeds geopend scherm kan zichtbaar blijven, maar een nieuwe gegevensaanvraag of schrijfactie controleert de actuele rechten opnieuw. Verlopen regels blijven zichtbaar tot de beheerder ze verwijdert of verlengt. Wijzigingen gebruiken dezelfde profielversie als het andere gebruikersbeheer en worden met actor, reden, voor- en nawaarden gelogd.
 
 De tabel `user_permission_grants` is alleen leesbaar voor de betreffende ingelogde medewerker of een beheerder, met geldige MFA. Schrijven kan uitsluitend via de beheerders-RPC. Tests omvatten onbevoegde writes, verval, intrekken, rolrechten behouden, vestigingsgrenzen en versieconflicten. Er zijn bij oplevering geen persoonlijke uitzonderingen aan bestaande gebruikers toegekend.
+
+## Medewerkers toevoegen zonder beheerder te zijn (9 november 2026)
+
+Op verzoek van Vince: bazen/bedrijfsleiders hoeven geen volledige beheerder te zijn om een nieuwe collega toe te voegen. Daarvoor is er het recht **Medewerkers toevoegen** (`users.create`), aan te zetten in **Rollen & rechten**. Het is alleen via een rol te geven, niet als persoonlijk extra recht.
+
+Wie dit recht heeft (en geen beheerder is) ziet in het menu **Medewerker toevoegen**. Hetzelfde formulier als bij beheerders, met deze grenzen (de database controleert ze, het scherm toont alleen wat mag):
+
+- alleen rollen **zonder beheerdertoegang**;
+- alleen rollen waarvan de bedrijfsleider **alle rechten zelf ook heeft** (het kenmerk ‘Gedeelde kassacomputer’ telt niet mee, dus een kassa-account aanmaken mag wel);
+- een rol met **alle vestigingen** alleen als de bedrijfsleider zelf alle vestigingen heeft;
+- alleen de **eigen vestigingen**;
+- alleen **nieuwe** accounts: bestaande gebruikers bewerken, blokkeren, wachtwoorden opnieuw instellen en rollen wijzigen blijft bij de beheerder.
+
+Techniek: migration `20261109140000_staff_account_creation.sql` voegt `may_create_accounts`, `staff_may_assign` en `staff_create_profile` toe en laat `admin_log_account_event('account_created')` ook voor dit recht toe, maar alleen voor een account zonder profiel en zonder eerdere geschiedenis. `staff_create_profile` werkt alleen voor een account dat dezelfde persoon zojuist zelf heeft aangemaakt. De Edge Function `admin-users` vraagt bij aanmaken `may_create_accounts` en bij een wachtwoord `admin_may_manage_accounts`. Alles komt in het wijzigingslog met de bedrijfsleider als uitvoerder.
+
+**Installeren:** `npx supabase db push` en de Edge Function opnieuw deployen (zie hierboven). Zolang de oude functie draait, krijgt een bedrijfsleider de melding dat alleen een beheerder accounts mag beheren.
+
+Getest met PostgreSQL (PGlite): wie het mag (ook aal1 geweigerd), welke rollen/vestigingen, eenmalig profiel, geen overname van bestaande of andermans accounts, geen wachtwoorden, geen persoonlijk recht. **Nog niet getest:** met een echt bedrijfsleider-account in de browser.

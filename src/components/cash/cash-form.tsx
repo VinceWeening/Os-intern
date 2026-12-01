@@ -27,7 +27,24 @@ import type { CashSnapshot, Location } from "@/lib/supabase/database.types";
 import { CashGlance, CashOverview } from "./totals";
 import { PaymentTable } from "./payment-table";
 import "./paper-entry.css";
+import "./cash-steps.css";
+import "./cash-bon.css";
 import { CashSheet } from "./cash-sheet";
+import { CashLayoutSwitch, CashStepper } from "./cash-steps";
+import {
+  CASH_STEPS,
+  LAST_INPUT_STEP,
+  LAYOUT_KEY,
+  REVIEW_STEP,
+  errorsForStep,
+  firstStepWithIssue,
+  readLayout,
+  readStep,
+  stepKey,
+  stepOfField,
+  stepsWithIssues,
+  type CashLayout,
+} from "@/lib/cash/steps";
 
 import {
   evaluateDefinition,
@@ -38,6 +55,8 @@ import defaultForm from "@/lib/cash/default-form.json";
 
 type CountMode = CountRow["edited"];
 const COUNT_MODE_KEY = "os-werkplek:tellen-in";
+// Bij wisselen van stap: zet de cursor in het eerste veld van die stap.
+const FIRST_FIELD = "__eerste-veld__";
 type Props = {
   forms?: FormVersion[];
   id: string;
@@ -94,6 +113,12 @@ export function CashForm({
   const [standardLocation, setStandardLocation] = useState(defaultLocationId);
   const [savingDefault, setSavingDefault] = useState(false);
   const saving = useRef(false);
+  // Weergave naar keuze: stappen of alles op één scherm (zie lib/cash/steps.ts).
+  const [layout, setLayout] = useState<CashLayout>("steps");
+  const [stepIndex, setStepIndex] = useState(0);
+  const [visited, setVisited] = useState(initial ? LAST_INPUT_STEP + 1 : 1);
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const defaultOpening =
     initial?.closing.opening_default_cents ??
     locations.find((l) => l.id === draft.locationId)?.default_opening_cents ??
@@ -137,6 +162,14 @@ export function CashForm({
       ? { employee: "Kies je naam bij Medewerker.", ...found }
       : found;
   }
+  const steps = layout === "steps";
+  // Welke stappen nog iets missen, gemeten met de controle van definitief indienen.
+  const stepIssues = steps
+    ? stepsWithIssues(
+        withEmployee(validateDraft(draft, true, defaultOpening).errors),
+        turnoverKeys,
+      )
+    : new Set<number>();
   const openingDiffers = parseMoney(draft.opening) !== defaultOpening;
   const shortage =
     checked.totals.counted > 0 &&
@@ -183,6 +216,55 @@ export function CashForm({
       /* Alleen een voorkeur; standaard blijft aantal. */
     }
   }, []);
+  useEffect(() => {
+    try {
+      setLayout(readLayout(localStorage.getItem(LAYOUT_KEY)));
+      // Na "Concept opslaan" opent een nieuwe afslag opnieuw: ga verder bij dezelfde stap.
+      const saved = readStep(sessionStorage.getItem(stepKey(id)));
+      if (saved) {
+        setStepIndex(saved);
+        setVisited((old) => Math.max(old, saved + 1));
+      }
+    } catch {
+      /* Alleen een voorkeur. */
+    }
+  }, [id]);
+  useEffect(() => {
+    if (!pendingFocus || review) return;
+    const form = formRef.current;
+    if (!form) return;
+    const byId = (value: string) =>
+      form.querySelector<HTMLElement>(`#${CSS.escape(value)}`);
+    const target =
+      (pendingFocus === FIRST_FIELD
+        ? null
+        : (byId(pendingFocus) ?? byId(`custom-${pendingFocus}`))) ??
+      form.querySelector<HTMLElement>(
+        "[data-step-panel]:not([hidden]) :is(input, select, textarea):not(:disabled)",
+      );
+    form.querySelector(".cash-stepper")?.scrollIntoView({ block: "nearest" });
+    target?.focus();
+    setPendingFocus(null);
+  }, [pendingFocus, review, stepIndex]);
+  // Stappen op het bureauscherm: het formulier loopt precies tot de onderkant
+  // van het scherm, zodat je niet hoeft te scrollen (--steps-top in cash-steps.css).
+  useEffect(() => {
+    const form = formRef.current;
+    if (!steps || review || !form) return;
+    const update = () =>
+      form.style.setProperty(
+        "--steps-top",
+        `${Math.round(form.getBoundingClientRect().top + window.scrollY)}px`,
+      );
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(document.body);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [steps, review]);
   useEffect(() => {
     setOnline(navigator.onLine);
     try {
@@ -372,6 +454,82 @@ export function CashForm({
       setBusy(false);
     }
   }
+  function goToStep(target: number, focus: string = FIRST_FIELD) {
+    setStepIndex(target);
+    setVisited((old) => Math.max(old, target + 1));
+    setPendingFocus(focus);
+    try {
+      sessionStorage.setItem(stepKey(id), String(target));
+    } catch {
+      /* Alleen een voorkeur. */
+    }
+  }
+  // Volgende: alleen de velden van deze stap moeten kloppen.
+  function nextStep() {
+    const found = withEmployee(
+      validateDraft(draft, true, defaultOpening).errors,
+    );
+    const here = errorsForStep(found, stepIndex, turnoverKeys);
+    setErrors(here);
+    if (Object.keys(here).length) {
+      setMessage("Vul deze stap eerst goed in.");
+      setPendingFocus(Object.keys(here)[0]);
+      return;
+    }
+    setMessage("");
+    goToStep(Math.min(stepIndex + 1, LAST_INPUT_STEP));
+  }
+  // Naar de samenvatting. In stappen spring je bij een fout naar die stap.
+  function requestReview() {
+    const found = withEmployee(
+      validateDraft(draft, true, defaultOpening).errors,
+    );
+    setErrors(found);
+    if (!Object.keys(found).length) {
+      setVisited(REVIEW_STEP + 1);
+      setReview(true);
+      setMessage("");
+      return;
+    }
+    setMessage("Controleer de gemarkeerde velden voordat je indient.");
+    if (steps) {
+      const first = firstStepWithIssue(found, turnoverKeys) ?? LAST_INPUT_STEP;
+      goToStep(first, Object.keys(errorsForStep(found, first, turnoverKeys))[0]);
+    }
+  }
+  function pickStep(target: number) {
+    if (target >= REVIEW_STEP) {
+      requestReview();
+      return;
+    }
+    setReview(false);
+    setMessage("");
+    goToStep(target);
+  }
+  function chooseLayout(next: CashLayout) {
+    setLayout(next);
+    try {
+      localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      /* Alleen een voorkeur. */
+    }
+  }
+  const nextLabel =
+    steps && stepIndex < LAST_INPUT_STEP
+      ? `Volgende: ${CASH_STEPS[stepIndex + 1].label.toLowerCase()}`
+      : "Samenvatting en indienen";
+  // In stappen staan fouten van de huidige stap al bij het veld zelf; bovenaan
+  // alleen de rest, zodat een fout geen schermhoogte kost. Berekende uitkomsten
+  // hebben geen eigen veld en blijven daarom altijd in de lijst.
+  const calculatedKeys = overviewDefinition.fields
+    .filter((f) => f.kind === "calculated" && f.key !== "cash")
+    .map((f) => f.key);
+  const summaryErrors = Object.entries(errors).filter(
+    ([field]) =>
+      !steps ||
+      stepOfField(field, turnoverKeys) !== stepIndex ||
+      calculatedKeys.includes(field),
+  );
   if (submitted) {
     const receipt = validateDraft(
       closingToDraft(submitted.closing, submitted.counts),
@@ -392,14 +550,17 @@ export function CashForm({
             Naar overzicht
           </Link>
         </div>
-        <CashSheet
-          payload={receipt}
-          name={submitted.closing.employee_name}
-          location={
-            locations.find((l) => l.id === receipt.location_id)?.name ?? ""
-          }
-          status="Ingediend"
-        />
+        {/* Aan het einde: het kastellingformulier als grote, afgescheurde bon. */}
+        <div className="cash-end-bon">
+          <CashSheet
+            payload={receipt}
+            name={submitted.closing.employee_name}
+            location={
+              locations.find((l) => l.id === receipt.location_id)?.name ?? ""
+            }
+            status="Ingediend"
+          />
+        </div>
       </>
     );
   }
@@ -422,6 +583,7 @@ export function CashForm({
                   : "Nieuw · nog niet opgeslagen"}
         </span>
         <span>{online ? "Online" : "Offline · invoer lokaal bewaard"}</span>
+        <CashLayoutSwitch layout={layout} onChange={chooseLayout} />
       </div>
       {recovery && !dirty ? (
         <div className="notice no-print">
@@ -499,13 +661,23 @@ export function CashForm({
           ) : null}
         </div>
       ) : null}
-      {Object.keys(errors).length ? (
+      {summaryErrors.length ? (
         <div className="notice error no-print" role="alert">
           <strong>Controleer de invoer</strong>
           <ul>
-            {Object.entries(errors).map(([field, text]) => (
+            {summaryErrors.map(([field, text]) => (
               <li key={field}>
-                <a href={`#${field}`}>{text}</a>
+                <a
+                  href={`#${field}`}
+                  onClick={(event) => {
+                    // In stappen staat het veld misschien in een andere stap.
+                    if (!steps) return;
+                    event.preventDefault();
+                    goToStep(stepOfField(field, turnoverKeys), field);
+                  }}
+                >
+                  {text}
+                </a>
               </li>
             ))}
           </ul>
@@ -513,6 +685,15 @@ export function CashForm({
       ) : null}
       {review ? (
         <>
+          {steps ? (
+            <CashStepper
+              current={REVIEW_STEP}
+              visited={REVIEW_STEP + 1}
+              issues={stepIssues}
+              onPick={pickStep}
+              disabled={busy}
+            />
+          ) : null}
           <section className="panel review-bar no-print">
             <div>
               <strong>Controleer vóór definitief indienen</strong>
@@ -538,35 +719,43 @@ export function CashForm({
               </button>
             </div>
           </section>
-          <CashSheet
-            payload={checked.payload}
-            name={employeeName}
-            location={
-              locations.find((l) => l.id === draft.locationId)?.name ?? ""
-            }
-            status="Nog niet ingediend"
-          />
+          {/* Aan het einde: het kastellingformulier als grote, afgescheurde bon. */}
+          <div className="cash-end-bon">
+            <CashSheet
+              payload={checked.payload}
+              name={employeeName}
+              location={
+                locations.find((l) => l.id === draft.locationId)?.name ?? ""
+              }
+              status="Nog niet ingediend"
+            />
+          </div>
         </>
       ) : (
         <form
-          className="cash-entry paper-cash-entry"
+          ref={formRef}
+          className={`cash-entry paper-cash-entry${steps ? " is-steps" : ""}`}
           onSubmit={(event) => {
             event.preventDefault();
-            const result = validateDraft(draft, true, defaultOpening);
-            const found = withEmployee(result.errors);
-            setErrors(found);
-            if (!Object.keys(found).length) {
-              setReview(true);
-              setMessage("");
-            } else
-              setMessage(
-                "Controleer de gemarkeerde velden voordat je indient.",
-              );
+            // In stappen brengen Enter en "Volgende" je naar de volgende stap.
+            if (steps && stepIndex < LAST_INPUT_STEP) nextStep();
+            else requestReview();
           }}
         >
+          {steps ? (
+            <CashStepper
+              current={stepIndex}
+              visited={visited}
+              issues={stepIssues}
+              onPick={pickStep}
+              disabled={blocked}
+            />
+          ) : null}
           <fieldset
             className="panel cash-section cash-identity"
             disabled={blocked}
+            data-step-panel="0"
+            hidden={steps && stepIndex !== 0}
           >
             <legend>1 · Medewerker, vestiging en werkdatum</legend>
             <div className="employee-field">
@@ -720,9 +909,13 @@ export function CashForm({
               De werkdatum staat los van het exacte indienmoment.
             </p>
           </fieldset>
-          <div className="cash-entry-main">
+          <div className="cash-entry-main" hidden={steps && stepIndex === 0}>
           <div className="cash-form-columns">
-            <div className="cash-count-column">
+            <div
+              className="cash-count-column"
+              data-step-panel="1"
+              hidden={steps && stepIndex !== 1}
+            >
               <fieldset className="panel cash-section" disabled={blocked}>
                 <legend>2 · Geld tellen</legend>
                 <div className="count-intro">
@@ -880,6 +1073,8 @@ export function CashForm({
                     </div>
                   ))}
                 </div>
+                {/* In stappen staan totaal, startsaldo en contant naast elkaar. */}
+                <div className="count-summary">
                 <div className="denomination-total">
                   <span>Totaal geteld</span>
                   <strong>{euro(checked.totals.counted)}</strong>
@@ -931,6 +1126,7 @@ export function CashForm({
                     {checked.totals.cash < 0 ? "—" : euro(checked.totals.cash)}
                   </output>
                 </div>
+                </div>
                 {checked.totals.cash < 0 && checked.totals.counted > 0 ? (
                   <p className="notice">
                     Geteld geld ligt {euro(-checked.totals.cash)} onder het
@@ -941,8 +1137,13 @@ export function CashForm({
                 {error("cash")}
               </fieldset>
             </div>
-            <div className="cash-payment-column">
-              <fieldset className="panel cash-section cash-turnover" disabled={blocked}>
+            <div className="cash-payment-column" hidden={steps && stepIndex < 2}>
+              <fieldset
+                className="panel cash-section cash-turnover"
+                disabled={blocked}
+                data-step-panel="2"
+                hidden={steps && stepIndex !== 2}
+              >
                 <legend>3 · Omzet</legend>
                 <p className="form-help">
                   Vul de bedragen in volgens de formulierinstellingen van deze
@@ -997,7 +1198,12 @@ export function CashForm({
                   }}
                 />
               </fieldset>
-              <fieldset className="panel cash-section cash-payments" disabled={blocked}>
+              <fieldset
+                className="panel cash-section cash-payments"
+                disabled={blocked}
+                data-step-panel="3"
+                hidden={steps && stepIndex !== 3}
+              >
                 <legend>4 · Betaalwijzen</legend>
                 <PaymentTable
                   definition={draft.formDefinition}
@@ -1043,6 +1249,8 @@ export function CashForm({
               </fieldset>
               <details
                 className="panel cash-section cash-notes"
+                data-step-panel="3"
+                hidden={steps && stepIndex !== 3}
                 open={
                   shortage ||
                   Boolean(draft.notes) ||
@@ -1052,7 +1260,7 @@ export function CashForm({
                 }
               >
                 <summary>
-                  5 ·{" "}
+                  {steps ? null : "5 · "}
                   {shortage || errors.explanation
                     ? "Toelichting en opmerkingen"
                     : "Opmerkingen"}
@@ -1097,28 +1305,62 @@ export function CashForm({
             </div>
           </div>
           </div>
+          {steps ? (
+            <div className="cash-step-nav no-print">
+              {stepIndex > 0 ? (
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={blocked}
+                  onClick={() => goToStep(stepIndex - 1)}
+                >
+                  ← Terug
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="button subtle"
+                disabled={blocked}
+                onClick={() => save(false)}
+              >
+                Concept opslaan
+              </button>
+              <button
+                type="submit"
+                className="button primary cash-step-next"
+                disabled={blocked}
+              >
+                {nextLabel} →
+              </button>
+            </div>
+          ) : null}
           <aside
             className="panel cash-overview"
             aria-label="Overzicht en berekening"
           >
-            <header className="cash-overview-head">
-              <h2>Overzicht</h2>
-              <p>
-                {[locationName, draft.workDate
-                  ? new Date(`${draft.workDate}T12:00:00`).toLocaleDateString(
-                      "nl-NL",
-                      { weekday: "short", day: "numeric", month: "short" },
-                    )
-                  : ""]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </header>
-            <CashOverview
-              definition={overviewDefinition}
-              inputs={overviewInputs}
-              totals={checked.totals}
-            />
+            {/* Het overzicht als afgescheurde kassabon, zoals in het ontwerp. */}
+            <div className="cash-bon-wrap">
+              <div className="cash-bon">
+                <header className="cash-overview-head">
+                  <h2>OS Steakhouse</h2>
+                  <p>
+                    {["Kassa-afslag", locationName, draft.workDate
+                      ? new Date(`${draft.workDate}T12:00:00`).toLocaleDateString(
+                          "nl-NL",
+                          { weekday: "short", day: "numeric", month: "short" },
+                        )
+                      : ""]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </header>
+                <CashOverview
+                  definition={overviewDefinition}
+                  inputs={overviewInputs}
+                  totals={checked.totals}
+                />
+              </div>
+            </div>
             <div className="cash-overview-actions no-print">
               <button
                 type="submit"
@@ -1153,11 +1395,11 @@ export function CashForm({
                 className="button primary"
                 disabled={blocked}
               >
-                <span className="dock-label-long">
-                  Samenvatting en indienen →
-                </span>
+                <span className="dock-label-long">{nextLabel} →</span>
                 <span className="dock-label-short" aria-hidden="true">
-                  Indienen →
+                  {steps && stepIndex < LAST_INPUT_STEP
+                    ? "Volgende →"
+                    : "Indienen →"}
                 </span>
               </button>
             </div>

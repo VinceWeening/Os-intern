@@ -1,3 +1,4 @@
+import { PageReady } from "@/components/page-performance";
 import { requireAdmin } from "@/lib/auth/session";
 import { UserManagement } from "@/components/admin/user-management";
 import "@/components/admin/admin.css";
@@ -49,6 +50,7 @@ export default async function UserManagementPage() {
         events={events.data ?? []}
         actors={profiles.data ?? []}
       />
+      <PageReady />
     </>
   );
 }

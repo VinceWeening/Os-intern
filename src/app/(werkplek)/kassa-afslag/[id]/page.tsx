@@ -1,3 +1,4 @@
+import { PageReady } from "@/components/page-performance";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth/session";
@@ -50,6 +51,19 @@ export default async function ClosingPage({
     canEdit && isSharedAccount(role)
       ? await loadStaff(supabase, [closing.location_id])
       : null;
+  // Latest backup e-mail of a reviewed closing, for reviewers. Optional: the
+  // page works the same when it cannot be read.
+  const canReview = hasPermission(role, "cash.review");
+  const backups =
+    closing.status === "reviewed" && canReview
+      ? await supabase
+          .from("cash_closing_backups")
+          .select("status, recipient, occurred_at")
+          .eq("closing_id", id)
+          .order("occurred_at", { ascending: false })
+          .limit(1)
+      : null;
+  const lastBackup = backups && !backups.error ? (backups.data?.[0] ?? null) : null;
   const status = {
     draft: "Concept",
     submitted: "Ingediend",
@@ -117,10 +131,12 @@ export default async function ClosingPage({
         id={id}
         version={closing.version}
         status={closing.status}
-        canReview={hasPermission(role, "cash.review")}
+        canReview={canReview}
         canReopen={hasPermission(role, "cash.reopen")}
+        lastBackup={lastBackup}
       />
       <CashHistory events={events.data ?? []} />
+      <PageReady />
     </>
   );
 }

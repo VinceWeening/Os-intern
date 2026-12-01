@@ -80,3 +80,34 @@ De standaard invoer volgt nu de eerste papieren foto: coupures in gelijnde kolom
 Nieuwe bestanden: `src/lib/cash/presentation.ts` bepaalt presentatievolgorde/formulelabels, `src/components/cash/payment-table.tsx` toont de tabel en `src/components/cash/paper-entry.css` verzorgt de opmaak. `cash-form.tsx` verbindt deze met de bestaande invoer; `nieuw/page.tsx` gebruikt de titel Kastellingformulier. Test lokaal via `/kassa-afslag/nieuw`: vergelijk rijvolgorde met het papier, wissel aantal/bedrag, controleer de uitkomsten en klap opmerkingen open. Extra inhoud blijft via normale scroll bereikbaar.
 
 Validatie: 125 tests, typecheck en productiebuild geslaagd. Standaardweergave in Chrome past zonder scroll op 1667×850 en 1320×850; 390×844 heeft verticale maar geen horizontale scroll. Geen centrale gegevens opgeslagen tijdens deze opmaakcontrole. Praktijktest op echte iPhone/iPad blijft open.
+
+## Stappenweergave naast één scherm — 6 november 2026
+
+Aanleiding: de wireframe "OS Werkplek" (Claude Design) toont de kassa-afslag in stappen; gebruiker koos "stappen proberen". Gebouwd als **schakelbare weergave** naast het bestaande scherm, met hetzelfde rekenmodel. De uitgaven-/correctiestap uit de wireframe is bewust niet overgenomen: dat is geen bevestigd OS-kasproces.
+
+- Stappen: 1 Gegevens → 2 Tellen (met startsaldo) → 3 Omzet → 4 Betaalwijzen (met toelichting/opmerkingen) → 5 Indienen (de bestaande samenvatting met "Ja, definitief indienen"). Het overzicht blijft rechts staan op het bureauscherm en onder de stap op de telefoon.
+- "Volgende" (ook Enter) controleert alleen de velden van de huidige stap. "Samenvatting en indienen" controleert alles en springt bij een fout naar de eerste stap met een fout. De stappenbalk toont ✓ (klaar) en ! (nog niet compleet); elke stap is aanklikbaar. Foutlinks bovenaan springen naar de juiste stap.
+- Schakelaar "Stappen / Eén scherm" rechts in de opslagbalk; keuze per browser bewaard (`localStorage` `os-werkplek:kassa-weergave`, standaard stappen). Na "Concept opslaan" opent een nieuwe afslag opnieuw; de stap blijft dan bewaard (`sessionStorage` per afslag).
+- Rekenregels, validatie, opslag, rechten en de weergave "Eén scherm" zijn ongewijzigd (op de kassabonstijl van het overzicht na, zie hieronder). Door de schakelaar is de opslagbalk wel ongeveer 15 pixels hoger.
+
+Bestanden: `src/lib/cash/steps.ts` (stapindeling, pure functies), `src/components/cash/cash-steps.tsx` (stappenbalk en schakelaar) en `src/components/cash/cash-steps.css`; `cash-form.tsx` koppelt dit aan het formulier. Tests: `tests/cash-steps.test.ts`.
+
+Gecontroleerd met een tijdelijke, alleen-lokale voorbeeldpagina `/dev-kassa-stappen` (fictief; inmiddels weer verwijderd). Niets centraal opgeslagen of ingediend.
+
+**Besluit 6 november 2026 (gebruiker): beide weergaven blijven als vaste keuze.** De schakelaar "Stappen / Eén scherm" blijft rechts in de opslagbalk. Zonder bewaarde keuze opent het formulier in stappen; elke browser onthoudt de laatste keuze, dus op de gedeelde kassacomputer geldt één keuze voor iedereen. Open: praktijkproef aan de kassa.
+
+### Kassabon en stappen zonder scrollen — 6 november 2026
+
+Op verzoek van de gebruiker:
+
+- **Overzicht als afgescheurde kassabon** (zoals in de wireframe): licht papier, ook in het donkere thema, met "OS STEAKHOUSE" en vestiging/datum als kop, gestippelde scheidingslijnen, het tekort of de fooi groot in rood/groen, "In te vullen in de kassa" in een gestippeld kader en een gekartelde onderrand (CSS-`mask`) met een schaduw die de rand volgt. Geldt voor beide weergaven; de samenvatting en de afdruk zijn ongewijzigd. Stijl in `src/components/cash/cash-bon.css`.
+- **Stappen zonder scrollen** op het bureauscherm (vanaf 1000 pixels breed): het formulier loopt precies tot de onderkant van het scherm. `cash-form.tsx` meet waar het formulier begint (`--steps-top`). Tellen is in stappen compacter: biljetten en munten naast elkaar, lagere rijen, en totaal/startsaldo/contant in één rij. Omzet en betaalwijzen staan in twee kolommen; toelichting en opmerkingen naast elkaar. Mocht een stap op een heel laag scherm toch niet passen, dan scrollt alleen dat blok en blijven de knoppen en de bon in beeld. Op de telefoon scrolt de pagina gewoon, met Volgende in de vaste onderbalk.
+
+Gemeten op de voorbeeldpagina (die heeft nog een extra regel "Ontwerpvoorbeeld" bovenaan): bij 1024×768, 1140×800, 1280×1024, 1366×657 en 1920×1080 hoeft in geen enkele stap gescrold te worden (pagina, stapblok en bon); bij 390×844 geen horizontale scroll. Daarna ook het echte formulier `/kassa-afslag/nieuw` met de ingestelde velden bekeken (ingelogd, niets ingevuld of opgeslagen): bij 1212×846 geen scroll in alle stappen. 135 tests, typecheck en productiebuild geslaagd.
+
+### Eindbon en foutlijst in stappen — 6 november 2026
+
+- **Kastellingformulier aan het einde als grote afgescheurde bon:** de samenvatting vóór "Ja, definitief indienen" en de bevestiging direct erna tonen het kastellingformulier als groot bonpapier: licht papier ook in het donkere thema, logo/"OS STEAKHOUSE"/"KASTELLINGFORMULIER" gecentreerd, gestippelde lijnen, tekort/fooi groot in kleur en een gekartelde onderrand. Alleen daar (`.cash-end-bon` in `cash-bon.css`); detailpagina, dagoverzicht en afdruk zijn ongewijzigd. Een eerdere proef om ook de invulstappen op groot papier te zetten is op verzoek van de gebruiker teruggedraaid: de stappen blijven zoals ze waren. De eindbon is lang (telling per coupure), dus daar scrol je nog.
+- **Foutlijst in stappen:** fouten van de huidige stap staan al bij het veld; bovenaan staan in de stappen alleen nog fouten uit andere stappen (en van berekende uitkomsten, die geen eigen veld hebben). Zo duwt een fout de stap niet uit beeld.
+
+Ook opgelost: de databasetest "read-all does not bypass personal location restrictions" faalde sinds 4 november doordat de vaste testdatum 1 november buiten het inzagevenster van 2 dagen viel (`private.recent_cutoff()`). De test maakt nu zelf afslagen van vandaag aan, zodat alleen de vestigingsbeperking wordt getest.

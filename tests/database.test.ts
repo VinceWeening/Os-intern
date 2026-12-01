@@ -295,12 +295,21 @@ describe('configurable roles and user management', () => {
     expect((await db.query('select * from public.cash_count_lines')).rows).toHaveLength(0);
   });
   it('read-all does not bypass personal location restrictions', async () => {
+    // Afslagen van vandaag vallen binnen het inzagevenster van 2 dagen, zodat
+    // alleen de vestigingsbeperking bepaalt wat zichtbaar is (niet de datum).
+    const today = "(now() at time zone 'Europe/Amsterdam')::date";
+    const HEILOO_TODAY = '30000000-0000-0000-0000-000000000021';
+    const HHW_TODAY = '30000000-0000-0000-0000-000000000022';
+    await db.query(`insert into public.cash_closings(id,location_id,work_date,employee_id,employee_name) values ($1,$2,${today},$3,'Testmedewerker A'),($4,$5,${today},$6,'Testmedewerker B')`, [HEILOO_TODAY, HEILOO, EMPLOYEE, HHW_TODAY, HHW, OTHER]);
     await become(ADMIN);
     const roleId = (await saveRole(null, '{cash.open,cash.read_all}', false, false)).rows[0].id;
     await saveUser(EMPLOYEE, roleId, true, 1, `{${HEILOO}}`);
     await become(EMPLOYEE);
     expect((await db.query('select * from public.locations')).rows).toHaveLength(1);
-    expect((await db.query('select * from public.cash_closings')).rows).toHaveLength(1);
+    const seen = (await db.query<{ id: string; location_id: string }>('select id, location_id from public.cash_closings')).rows;
+    expect(seen.map(row => row.id)).toContain(HEILOO_TODAY);
+    expect(seen.map(row => row.id)).not.toContain(HHW_TODAY);
+    expect(seen.every(row => row.location_id === HEILOO)).toBe(true);
   });
   it('cannot deactivate the last administrator', async () => {
     await become(ADMIN);
@@ -630,4 +639,211 @@ describe('feedback and daily overview access',()=>{
   expect((await db.query<{allowed:boolean}>("select private.has_permission('cash.review') allowed")).rows[0].allowed).toBe(false);
   expect((await saveDay()).version).toBe(1);
  });
+});
+
+describe('accounts from the app and backup e-mail', () => {
+  const ADDRESS = 'backup@voorbeeld.example';
+  beforeEach(async () => { await db.exec('begin'); });
+  afterEach(async () => { await db.exec('rollback; reset role'); });
+  async function rejected(action: () => Promise<unknown>, message: RegExp) {
+    await db.exec('savepoint rejected');
+    await expect(action()).rejects.toThrow(message);
+    await db.exec('rollback to savepoint rejected; release savepoint rejected');
+  }
+  async function saveSettings(email: string, enabled: boolean, version: number) {
+    return db.query('select public.admin_save_backup_settings($1,$2,$3,$4)', [email, enabled, version, 'Fictieve backup-instelling']);
+  }
+  // A fictitious closing submitted by the employee and reviewed by the manager.
+  async function closing(review = true) {
+    const id = randomUUID();
+    await become(EMPLOYEE);
+    await db.query('select public.save_cash_closing($1,0,$2::jsonb,true,$3)', [id, JSON.stringify({
+      location_id: HEILOO, work_date: '2026-11-05', counts: { 10000: 1, 5000: 2 }, opening_cents: 15000, opening_reason: '',
+      turnover_cents: 10000, sold_vouchers_cents: 0, ideal_cents: 1000, shop_vouchers_cents: 500, redeemed_vouchers_cents: 500,
+      pax_cents: 2500, paynl_cents: 1000, difference_explanation: '', notes: 'Fictieve telling',
+    }), randomUUID()]);
+    if (review) {
+      await become(MANAGER);
+      await db.query("select public.transition_cash_closing($1,1,'review',null)", [id]);
+    }
+    return id;
+  }
+  async function target(id: string) {
+    return (await db.query<{ target: string | null }>('select public.cash_backup_target($1) as target', [id])).rows[0].target;
+  }
+
+  it('lets only an MFA-verified administrator ask the account function', async () => {
+    const allowed = async () => (await db.query<{ ok: boolean }>('select public.admin_may_manage_accounts() as ok')).rows[0].ok;
+    await become(ADMIN); expect(await allowed()).toBe(true);
+    await become(ADMIN, 'aal1'); expect(await allowed()).toBe(false);
+    await become(MANAGER); expect(await allowed()).toBe(false);
+    await db.exec('reset role; set role anon');
+    await rejected(() => db.query('select public.admin_may_manage_accounts()'), /permission denied/);
+  });
+  it('audits created accounts and new passwords without storing secrets', async () => {
+    const id = randomUUID();
+    await db.exec('reset role');
+    await db.query('insert into auth.users(id,email) values ($1,$2)', [id, 'kassa-test@gebruiker.os-werkplek.invalid']);
+    await become(ADMIN);
+    await db.query("select public.admin_log_account_event($1,'account_created','Nieuw fictief kassa-account')", [id]);
+    await db.query("select public.admin_log_account_event($1,'password_set','Fictief wachtwoord vergeten')", [id]);
+    // Both events share one transaction time, so compare them unordered.
+    const events = await db.query<{ after_values: { account: string; login: string } }>('select after_values from public.access_events where entity_id=$1', [id]);
+    expect(events.rows.map((e) => e.after_values.account).sort()).toEqual(['account_created', 'password_set']);
+    for (const event of events.rows) {
+      expect(event.after_values.login).toBe('kassa-test@gebruiker.os-werkplek.invalid');
+      expect(Object.keys(event.after_values).sort()).toEqual(['account', 'login']);
+    }
+    await rejected(() => db.query("select public.admin_log_account_event($1,'deleted','Fictief')", [id]), /INVALID_INPUT/);
+    await rejected(() => db.query("select public.admin_log_account_event($1,'password_set','Fictief')", [randomUUID()]), /USER_NOT_FOUND/);
+    await become(MANAGER);
+    await rejected(() => db.query("select public.admin_log_account_event($1,'password_set','Fictief')", [id]), /ADMIN_REQUIRED/);
+  });
+  it('changes the backup address only through the audited admin function', async () => {
+    await become(ADMIN);
+    await saveSettings(ADDRESS, true, 1);
+    const saved = await db.query<{ email: string; enabled: boolean; version: number }>('select email,enabled,version from public.backup_settings');
+    expect(saved.rows[0]).toEqual({ email: ADDRESS, enabled: true, version: 2 });
+    const audit = await db.query<{ after_values: { backup_email: string } }>("select after_values from public.access_events where entity_type='settings'");
+    expect(audit.rows[0].after_values.backup_email).toBe(ADDRESS);
+    await rejected(() => saveSettings('ander@voorbeeld.example', true, 1), /VERSION_CONFLICT/);
+    await rejected(() => saveSettings('', true, 2), /INVALID_INPUT/);
+    await rejected(() => saveSettings('geen-adres', false, 2), /INVALID_INPUT/);
+    await become(MANAGER);
+    expect((await db.query('select * from public.backup_settings')).rows).toHaveLength(0);
+    await rejected(() => saveSettings(ADDRESS, false, 2), /ADMIN_REQUIRED/);
+    await rejected(() => db.query("update public.backup_settings set email='x@y.example'"), /permission denied/);
+  });
+  it('gives the backup address only to reviewers of a readable closing', async () => {
+    const id = await closing();
+    await become(MANAGER);
+    expect(await target(id)).toBeNull();
+    await become(ADMIN);
+    await saveSettings(ADDRESS, true, 1);
+    await become(MANAGER);
+    expect(await target(id)).toBe(ADDRESS);
+    await become(EMPLOYEE);
+    await rejected(() => target(id), /CASH_FORBIDDEN/);
+    await become(ADMIN);
+    await saveSettings(ADDRESS, false, 2);
+    await become(MANAGER);
+    expect(await target(id)).toBeNull();
+  });
+  it('records backup attempts for reviewed closings only and keeps them from employees', async () => {
+    const reviewed = await closing();
+    await become(MANAGER);
+    await db.query('select public.record_cash_backup($1,$2,true,null)', [reviewed, ADDRESS]);
+    await db.query("select public.record_cash_backup($1,$2,false,'SMTP_AUTH')", [reviewed, ADDRESS]);
+    await rejected(() => db.query('select public.record_cash_backup($1,$2,false,null)', [reviewed, ADDRESS]), /INVALID_INPUT/);
+    const rows = await db.query<{ status: string; error_code: string | null; closing_version: number }>('select status,error_code,closing_version from public.cash_closing_backups order by occurred_at, status desc');
+    expect(rows.rows).toEqual([
+      { status: 'sent', error_code: null, closing_version: 2 },
+      { status: 'failed', error_code: 'SMTP_AUTH', closing_version: 2 },
+    ]);
+    await rejected(() => db.query("insert into public.cash_closing_backups(closing_id,closing_version,recipient,status,actor_id) values ($1,2,'x@y.example','sent',$2)", [reviewed, MANAGER]), /permission denied/);
+    await become(EMPLOYEE);
+    expect((await db.query('select * from public.cash_closing_backups')).rows).toHaveLength(0);
+    await rejected(() => db.query('select public.record_cash_backup($1,$2,true,null)', [reviewed, ADDRESS]), /CASH_FORBIDDEN/);
+  });
+  it('refuses a backup record for a closing that is not reviewed', async () => {
+    const submitted = await closing(false);
+    await become(MANAGER);
+    await rejected(() => db.query('select public.record_cash_backup($1,$2,true,null)', [submitted, ADDRESS]), /NOT_REVIEWED/);
+  });
+});
+
+describe('staff account creation without administrator rights', () => {
+  const BOSS = '20000000-0000-0000-0000-000000000009';
+  const EMPLOYEE_ROLE = '40000000-0000-0000-0000-000000000001';
+  const MANAGER_ROLE = '40000000-0000-0000-0000-000000000002';
+  const ADMIN_ROLE = '40000000-0000-0000-0000-000000000003';
+  const KASSA_ROLE = '40000000-0000-0000-0000-000000000004';
+  afterEach(async () => { await db.exec('reset role'); });
+  async function rejected(action: () => Promise<unknown>, message: RegExp) {
+    await db.exec('savepoint rejected');
+    await expect(action()).rejects.toThrow(message);
+    await db.exec('rollback to savepoint rejected; release savepoint rejected');
+  }
+  async function authUser(login: string) {
+    const id = randomUUID();
+    await db.exec('reset role');
+    await db.query('insert into auth.users(id,email) values ($1,$2)', [id, login]);
+    return id;
+  }
+  // A fictional "Bedrijfsleider" for Heiloo only, made through the real admin RPC.
+  beforeEach(async () => {
+    await db.exec('begin');
+    await become(ADMIN);
+    const role = await db.query<{ id: string }>(
+      "select public.admin_save_role(null,'Bedrijfsleider','Fictief',false,false,array['cash.open','cash.submit','cash.read_own','cash.read_all','cash.review','users.create'],0,'Fictieve testrol') as id",
+    );
+    await db.exec('reset role');
+    await db.query('insert into auth.users(id,email) values ($1,$2)', [BOSS, 'baas@voorbeeld.example']);
+    await db.query("insert into public.profiles(id,full_name,role,access_role_id) values ($1,'Testbaas','employee',$2)", [BOSS, role.rows[0].id]);
+    await db.query("insert into auth.mfa_factors(user_id,status,factor_type) values ($1,'verified','totp')", [BOSS]);
+    await db.query('insert into public.location_memberships values ($1,$2)', [BOSS, HEILOO]);
+  });
+  const may = async () => (await db.query<{ ok: boolean }>('select public.may_create_accounts() as ok')).rows[0].ok;
+  const assign = async (role: string, locations: string[]) =>
+    (await db.query<{ ok: boolean }>('select public.staff_may_assign($1,$2::uuid[]) as ok', [role, locations])).rows[0].ok;
+
+  it('lets admins and users.create holders with MFA create accounts, nobody else', async () => {
+    await become(ADMIN); expect(await may()).toBe(true);
+    await become(BOSS); expect(await may()).toBe(true);
+    await become(BOSS, 'aal1'); expect(await may()).toBe(false);
+    await become(MANAGER); expect(await may()).toBe(false);
+    await become(EMPLOYEE); expect(await may()).toBe(false);
+  });
+  it('allows only non-admin roles within the creator’s own rights and locations', async () => {
+    await become(BOSS);
+    expect(await assign(EMPLOYEE_ROLE, [HEILOO])).toBe(true);
+    expect(await assign(KASSA_ROLE, [HEILOO])).toBe(true);
+    expect(await assign(EMPLOYEE_ROLE, [HHW])).toBe(false);
+    expect(await assign(EMPLOYEE_ROLE, [randomUUID()])).toBe(false);
+    expect(await assign(ADMIN_ROLE, [HEILOO])).toBe(false);
+    // Manager: all locations and rights (reopen) the boss does not have.
+    expect(await assign(MANAGER_ROLE, [])).toBe(false);
+  });
+  it('creates a profile for an account the creator just made, once', async () => {
+    const id = await authUser('nieuw@gebruiker.os-werkplek.invalid');
+    await become(BOSS);
+    await db.query("select public.admin_log_account_event($1,'account_created','Nieuwe fictieve medewerker')", [id]);
+    await db.query("select public.staff_create_profile($1,'Nieuwe Medewerker',$2,$3::uuid[],'Nieuwe fictieve medewerker')", [id, EMPLOYEE_ROLE, [HEILOO, HEILOO]]);
+    await db.exec('reset role');
+    const profile = await db.query<{ access_role_id: string; active: boolean; management_version: number }>('select access_role_id,active,management_version from public.profiles where id=$1', [id]);
+    expect(profile.rows[0]).toEqual({ access_role_id: EMPLOYEE_ROLE, active: true, management_version: 1 });
+    expect((await db.query('select location_id from public.location_memberships where user_id=$1', [id])).rows).toEqual([{ location_id: HEILOO }]);
+    const actors = await db.query<{ actor_id: string }>('select actor_id from public.access_events where entity_id=$1', [id]);
+    expect(actors.rows.map((row) => row.actor_id)).toEqual([BOSS, BOSS]);
+    await become(BOSS);
+    await rejected(() => db.query("select public.staff_create_profile($1,'Nog eens',$2,$3::uuid[],'Fictief')", [id, EMPLOYEE_ROLE, [HEILOO]]), /ALREADY_SET_UP/);
+  });
+  it('refuses existing accounts, other people’s accounts, passwords and wider roles', async () => {
+    await become(BOSS);
+    await rejected(() => db.query("select public.admin_log_account_event($1,'account_created','Fictief')", [EMPLOYEE]), /CREATE_FORBIDDEN/);
+    await rejected(() => db.query("select public.admin_log_account_event($1,'password_set','Fictief')", [EMPLOYEE]), /ADMIN_REQUIRED/);
+    const unlogged = await authUser('zonder-log@gebruiker.os-werkplek.invalid');
+    await become(BOSS);
+    await rejected(() => db.query("select public.staff_create_profile($1,'X',$2,$3::uuid[],'Fictief')", [unlogged, EMPLOYEE_ROLE, [HEILOO]]), /NOT_CREATED_BY_YOU/);
+    const byAdmin = await authUser('door-beheerder@gebruiker.os-werkplek.invalid');
+    await become(ADMIN);
+    await db.query("select public.admin_log_account_event($1,'account_created','Fictief')", [byAdmin]);
+    await become(BOSS);
+    await rejected(() => db.query("select public.admin_log_account_event($1,'account_created','Fictief')", [byAdmin]), /CREATE_FORBIDDEN/);
+    await rejected(() => db.query("select public.staff_create_profile($1,'X',$2,$3::uuid[],'Fictief')", [byAdmin, EMPLOYEE_ROLE, [HEILOO]]), /NOT_CREATED_BY_YOU/);
+    const mine = await authUser('mijn@gebruiker.os-werkplek.invalid');
+    await become(BOSS);
+    await db.query("select public.admin_log_account_event($1,'account_created','Fictief')", [mine]);
+    await rejected(() => db.query("select public.staff_create_profile($1,'X',$2,$3::uuid[],'Fictief')", [mine, ADMIN_ROLE, [HEILOO]]), /ROLE_FORBIDDEN/);
+    await rejected(() => db.query("select public.staff_create_profile($1,'X',$2,$3::uuid[],'Fictief')", [mine, EMPLOYEE_ROLE, [HHW]]), /ROLE_FORBIDDEN/);
+    await become(MANAGER);
+    await rejected(() => db.query("select public.staff_create_profile($1,'X',$2,$3::uuid[],'Fictief')", [mine, EMPLOYEE_ROLE, [HEILOO]]), /CREATE_FORBIDDEN/);
+    await rejected(() => db.query("select public.admin_log_account_event($1,'account_created','Fictief')", [randomUUID()]), /CREATE_FORBIDDEN/);
+  });
+  it('keeps users.create out of personal grants and existing-user management', async () => {
+    await become(BOSS);
+    await rejected(() => db.query('select * from public.admin_list_users()'), /ADMIN_REQUIRED/);
+    await db.exec('reset role');
+    await rejected(() => db.query("insert into public.user_permission_grants(user_id,permission) values ($1,'users.create')", [EMPLOYEE]), /check/);
+  });
 });

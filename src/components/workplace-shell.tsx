@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InstallAppButton } from "./install-app";
 import { Brand } from "./brand";
 import { SignOut } from "./sign-out";
 import { NavLink } from "./workplace-nav";
@@ -14,6 +15,8 @@ type Props = {
   cashAllowed?: boolean;
   canReport?: boolean;
   canDaily?: boolean;
+  // 'Medewerkers toevoegen' without being an administrator.
+  canAddStaff?: boolean;
 };
 
 // Simple line icons, drawn in the current text colour.
@@ -58,6 +61,7 @@ export function WorkplaceShell({
   cashAllowed = true,
   canReport = false,
   canDaily = false,
+  canAddStaff = false,
 }: Props) {
   const current = (section: NonNullable<Props["active"]>) =>
     active === undefined ? undefined : active === section;
@@ -124,6 +128,15 @@ export function WorkplaceShell({
               </span>
             </NavLink>
           ) : null}
+          {canAddStaff && !canManage ? (
+            <NavLink href="/medewerker-toevoegen" match="/medewerker-toevoegen">
+              <Icon name="users" />
+              <span className="nav-full">Medewerker toevoegen</span>
+              <span className="nav-short" aria-hidden="true">
+                Toevoegen
+              </span>
+            </NavLink>
+          ) : null}
           {canManage ? (
             <NavLink href="/formulierbeheer" match="/formulierbeheer">
               <Icon name="cash" />
@@ -161,19 +174,22 @@ export function WorkplaceShell({
           <span className="topbar-date">
             {preview ? "Ontwerpvoorbeeld" : today}
           </span>
-          <Link
-            href={preview ? "/inloggen" : "/beveiliging"}
-            className="user-chip"
-            aria-label={`Mijn account: ${name}, ${roleLabel}`}
-          >
-            <span className="user-chip-text">
-              <strong>{name}</strong>
-              <small>{roleLabel}</small>
-            </span>
-            <span className="avatar" aria-hidden="true">
-              {initials(name)}
-            </span>
-          </Link>
+          <div className="topbar-actions">
+            <InstallAppButton />
+            <Link
+              href={preview ? "/inloggen" : "/beveiliging"}
+              className="user-chip"
+              aria-label={`Mijn account: ${name}, ${roleLabel}`}
+            >
+              <span className="user-chip-text">
+                <strong>{name}</strong>
+                <small>{roleLabel}</small>
+              </span>
+              <span className="avatar" aria-hidden="true">
+                {initials(name)}
+              </span>
+            </Link>
+          </div>
         </header>
         {preview ? (
           <div className="preview-banner">
@@ -183,10 +199,6 @@ export function WorkplaceShell({
         ) : null}
         <main id="inhoud" className="content">
           {children}
-          <footer className="content-footer">
-            <span>OS Steakhouse Werkplek</span>
-            <span>Heiloo · Heerhugowaard</span>
-          </footer>
         </main>
       </div>
     </div>

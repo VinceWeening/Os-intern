@@ -1,3 +1,4 @@
+import { PageReady } from "@/components/page-performance";
 import { randomUUID } from "node:crypto";
 import { requirePermission } from "@/lib/auth/session";
 import { isSharedAccount } from "@/lib/auth/permissions";
@@ -94,6 +95,7 @@ export default async function NewClosing({
           staff={staff}
         />
       )}
+      <PageReady />
     </>
   );
 }

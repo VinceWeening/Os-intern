@@ -1,0 +1,7 @@
+{
+  "interactionMs": 100,
+  "warmPageMs": 1000,
+  "coldPageMs": 2000,
+  "providerReadTimeoutMs": 5000,
+  "providerWriteTimeoutMs": 12000
+}

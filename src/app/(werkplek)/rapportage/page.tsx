@@ -1,9 +1,9 @@
+import { PageReady } from "@/components/page-performance";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth/session";
 import { amsterdamWorkDate } from "@/lib/dates";
 import { euro } from "@/lib/cash/model";
 import {
-  byLocation,
   monthRange,
   shortageOf,
   summarize,
@@ -11,6 +11,9 @@ import {
   type ReportTotals,
 } from "@/lib/cash/report";
 import { resultTone } from "@/components/cash/cash-sheet";
+import { MonthTabs } from "@/components/cash/month-tabs";
+import { dayLabel, monthName, reportPeriod, selectCashLocation } from "@/lib/cash/month";
+import { MonthReviewReminder } from "@/components/cash/month-review-reminder";
 import "../kassa-afslag/cash.css";
 import "./report.css";
 
@@ -25,7 +28,7 @@ function TotalsCard({
   totals: ReportTotals;
 }) {
   return (
-    <section className="panel report-card">
+    <section className="panel report-card report-month-totals">
       <h2>{title}</h2>
       <p className="report-count">
         {totals.closings} {totals.closings === 1 ? "afslag" : "afslagen"}
@@ -65,6 +68,10 @@ function TotalsCard({
           <dt>Bonnen</dt>
           <dd>{euro(totals.vouchers)}</dd>
         </div>
+        <div>
+          <dt>In de kassa</dt>
+          <dd>{euro(totals.register)}</dd>
+        </div>
       </dl>
     </section>
   );
@@ -73,30 +80,35 @@ function TotalsCard({
 export default async function ReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ maand?: string; vestiging?: string }>;
+  searchParams: Promise<{ maand?: string; vestiging?: string; controle?: string }>;
 }) {
-  const { supabase } = await requirePermission("cash.reports");
+  const { supabase, profile, user } = await requirePermission("cash.reports");
   const params = await searchParams;
-  const month = monthRange(params.maand ?? "")
-    ? params.maand!
-    : amsterdamWorkDate().slice(0, 7);
+  const { current, month, reminderMonth } = reportPeriod(amsterdamWorkDate(), params.maand);
   const range = monthRange(month)!;
-  const [report, locations] = await Promise.all([
+  const previousRange = reminderMonth ? monthRange(reminderMonth) : null;
+  const [report, locations, previousReport] = await Promise.all([
     supabase.rpc("cash_report", { p_from: range.from, p_to: range.to }),
-    supabase.from("locations").select("*").order("name"),
+    supabase.from("locations").select("id, name").order("name"),
+    previousRange
+      ? supabase.rpc("cash_report", { p_from: previousRange.from, p_to: previousRange.to })
+          .eq("status", "submitted").select("id, location_id")
+      : null,
   ]);
   if (report.error || locations.error) throw new Error("REPORT_UNAVAILABLE");
-  const location = locations.data?.find((l) => l.id === params.vestiging);
-  const rows = (report.data ?? []).filter(
-    (row) => !location || row.location_id === location.id,
-  );
-  const groups = byLocation(rows);
+  const location = selectCashLocation(locations.data ?? [], params.vestiging, profile.default_location_id);
+  const pending = params.controle === "open";
+  const locationRows = (report.data ?? []).filter((row) => row.location_id === location?.id);
+  const submitted = locationRows.filter((row) => row.status === "submitted");
+  const rows = pending ? submitted : locationRows.filter((row) => row.status === "reviewed");
   const query = new URLSearchParams({ maand: month });
   if (location) query.set("vestiging", location.id);
-  const monthName = new Date(`${range.from}T12:00:00Z`).toLocaleDateString(
-    "nl-NL",
-    { month: "long", year: "numeric", timeZone: "Europe/Amsterdam" },
-  );
+  const openCount = (previousReport?.data ?? []).filter(
+    (row) => row.location_id === location?.id,
+  ).length;
+  const previousQuery = new URLSearchParams(query);
+  if (reminderMonth) previousQuery.set("maand", reminderMonth);
+  previousQuery.set("controle", "open");
   return (
     <>
       <div className="page-heading">
@@ -105,20 +117,12 @@ export default async function ReportPage({
           <h1>
             Rapportage<span>.</span>
           </h1>
-          <p>
-            Ingediende en gecontroleerde afslagen van {monthName}. Concepten
-            tellen niet mee.
-          </p>
+          <p>{pending ? "Afslagen die wachten op controle" : "Gecontroleerde afslagen"} · {monthName(month)}</p>
         </div>
-        <a className="button secondary" href={`/rapportage/export?${query}`}>
-          Exporteren naar Excel ↓
-        </a>
       </div>
       <form className="panel cash-filters" method="get">
-        <div>
-          <label htmlFor="maand">Maand</label>
-          <input id="maand" name="maand" type="month" defaultValue={month} />
-        </div>
+        {params.maand || pending ? <input type="hidden" name="maand" value={month} /> : null}
+        {pending ? <input type="hidden" name="controle" value="open" /> : null}
         <div>
           <label htmlFor="vestiging">Vestiging</label>
           <select
@@ -126,7 +130,7 @@ export default async function ReportPage({
             name="vestiging"
             defaultValue={location?.id ?? ""}
           >
-            <option value="">Alle vestigingen</option>
+            {!location ? <option value="">Geen vestiging</option> : null}
             {locations.data?.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
@@ -135,24 +139,59 @@ export default async function ReportPage({
           </select>
         </div>
         <button className="button secondary">Tonen</button>
-        <Link className="text-link" href="/rapportage">
-          Deze maand
+        <Link className="text-link" href={location ? `/rapportage?vestiging=${location.id}` : "/rapportage"}>
+          Standaardmaand
         </Link>
       </form>
+      <MonthTabs
+        basePath="/rapportage"
+        month={month}
+        current={current}
+        params={{ vestiging: location?.id }}
+      />
+      {previousReport?.error ? (
+        <p className="notice error" role="status">Het aantal openstaande controles van de vorige maand kon niet worden opgehaald.</p>
+      ) : null}
+      {reminderMonth && location && openCount > 0 && !pending ? (
+        <MonthReviewReminder
+          reminderId={`cash-review:${user.id}:${location.id}:${reminderMonth}`}
+          month={monthName(reminderMonth)}
+          location={location.name}
+          count={openCount}
+          href={`/rapportage?${previousQuery}`}
+        />
+      ) : null}
+      {!pending && submitted.length ? (
+        <p className="notice report-review-notice">
+          <Link className="text-link" href={`/rapportage?${query}&controle=open`}>
+            Openstaande controles in {monthName(month)} ({submitted.length})
+          </Link>
+        </p>
+      ) : null}
+      {pending ? (
+        <Link className="button secondary" href={`/rapportage?${query}`}>
+          Naar maandtotalen
+        </Link>
+      ) : null}
       {rows.length ? (
         <>
-          <div className="report-grid">
-            {groups.length > 1 ? (
-              <TotalsCard title="Totaal" totals={summarize(rows)} />
-            ) : null}
-            {groups.map((group) => (
-              <TotalsCard
-                key={group.id}
-                title={group.name}
-                totals={group.totals}
-              />
-            ))}
-          </div>
+          {!pending && location ? (
+            <>
+              <TotalsCard title={`Maandtotalen · ${location.name}`} totals={summarize(rows)} />
+              <div className="button-row report-exports">
+                <a className="button secondary" href={`/rapportage/export?${query}`}>
+                  Exporteren naar Excel ↓
+                </a>
+                <a
+                  className="button secondary"
+                  href={`/kassa-afslag/maand-pdf?${query}&status=reviewed`}
+                  download
+                >
+                  Maand downloaden (PDF's) ↓
+                </a>
+              </div>
+            </>
+          ) : null}
           <section className="panel report-days">
             <h2>Per dag</h2>
             <div className="report-table-wrap">
@@ -166,6 +205,9 @@ export default async function ReportPage({
                     <th>Fooi</th>
                     <th>Tekort</th>
                     <th>Status</th>
+                    <th>
+                      <span className="visually-hidden">PDF</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -176,7 +218,7 @@ export default async function ReportPage({
                           className="text-link"
                           href={`/kassa-afslag/${row.id}`}
                         >
-                          {row.work_date}
+                          {dayLabel(row.work_date)}
                         </Link>
                       </td>
                       <td>{row.location_name}</td>
@@ -197,6 +239,16 @@ export default async function ReportPage({
                             : "Ingediend"}
                         </span>
                       </td>
+                      <td>
+                        <a
+                          className="pdf-link"
+                          href={`/kassa-afslag/${row.id}/pdf`}
+                          download
+                          aria-label={`PDF van ${row.location_name}, ${dayLabel(row.work_date)}`}
+                        >
+                          PDF
+                        </a>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -206,10 +258,11 @@ export default async function ReportPage({
         </>
       ) : (
         <section className="panel cash-empty">
-          <h2>Geen ingediende afslagen in {monthName}.</h2>
+          <h2>{pending ? "Geen afslagen die wachten op controle" : "Geen gecontroleerde afslagen"} in {monthName(month)}.</h2>
           <p>Kies een andere maand of vestiging.</p>
         </section>
       )}
+      <PageReady />
     </>
   );
 }

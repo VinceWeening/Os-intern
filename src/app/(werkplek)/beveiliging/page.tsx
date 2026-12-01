@@ -1,3 +1,4 @@
+import { PageReady } from "@/components/page-performance";
 import { requireStaff } from "@/lib/auth/session";
 import { AuthenticatorPanel } from "@/components/authenticator-panel";
 import { InstallApp } from "@/components/install-app";
@@ -50,6 +51,7 @@ export default async function SecurityPage() {
           />
         )}
       </section>
+      <PageReady />
     </>
   );
 }

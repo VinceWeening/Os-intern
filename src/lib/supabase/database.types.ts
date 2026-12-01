@@ -8,7 +8,19 @@ export type CashSnapshot = {
   closing: CashClosing;
   counts: Record<string, number>;
 };
-type Table<Row> = { Row: Row; Insert: never; Update: never; Relationships: [] };
+type Relationship = {
+  foreignKeyName: string;
+  columns: string[];
+  isOneToOne: boolean;
+  referencedRelation: string;
+  referencedColumns: string[];
+};
+type Table<Row, Relations extends Relationship[] = []> = {
+  Row: Row;
+  Insert: never;
+  Update: never;
+  Relationships: Relations;
+};
 export type Profile = {
   id: string;
   full_name: string;
@@ -66,15 +78,37 @@ export type AccessEvent = {
   id: string;
   actor_id: string;
   occurred_at: string;
-  entity_type: "user" | "role" | "form";
+  entity_type: "user" | "role" | "form" | "settings";
   entity_id: string;
   reason: string;
   before_values: unknown;
   after_values: unknown;
 };
+// One row: where reviewed closings are e-mailed as backup.
+export type BackupSettings = {
+  id: boolean;
+  email: string;
+  enabled: boolean;
+  version: number;
+  updated_at: string;
+  updated_by: string | null;
+};
+// Every backup e-mail attempt for a reviewed closing.
+export type CashBackup = {
+  id: string;
+  closing_id: string;
+  closing_version: number;
+  recipient: string;
+  status: "sent" | "failed";
+  error_code: string | null;
+  actor_id: string;
+  occurred_at: string;
+};
 export type Database = {
   public: {
     Tables: {
+      backup_settings: Table<BackupSettings>;
+      cash_closing_backups: Table<CashBackup>;
       profiles: Omit<Table<Profile>, "Relationships"> & {
         Relationships: [
           {
@@ -100,7 +134,13 @@ export type Database = {
         denomination_cents: number;
         quantity: number;
         subtotal_cents: number;
-      }>;
+      }, [{
+        foreignKeyName: "cash_count_lines_closing_id_fkey";
+        columns: ["closing_id"];
+        isOneToOne: false;
+        referencedRelation: "cash_closings";
+        referencedColumns: ["id"];
+      }]>;
       closing_events: Table<CashEvent>;
     };
     Views: Record<string, never>;
@@ -202,6 +242,54 @@ export type Database = {
       cash_report: {
         Args: { p_from: string; p_to: string };
         Returns: ReportRow[];
+      };
+      admin_may_manage_accounts: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      may_create_accounts: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      staff_may_assign: {
+        Args: { p_role_id: string; p_location_ids: string[] };
+        Returns: boolean;
+      };
+      staff_create_profile: {
+        Args: {
+          p_id: string;
+          p_name: string;
+          p_role_id: string;
+          p_location_ids: string[];
+          p_reason: string;
+        };
+        Returns: undefined;
+      };
+      admin_log_account_event: {
+        Args: { p_user: string; p_action: string; p_reason: string };
+        Returns: undefined;
+      };
+      admin_save_backup_settings: {
+        Args: {
+          p_email: string;
+          p_enabled: boolean;
+          p_expected_version: number;
+          p_reason: string;
+        };
+        Returns: undefined;
+      };
+      cash_backup_target: {
+        Args: { p_closing: string };
+        Returns: string | null;
+      };
+      record_cash_backup: {
+        Args: {
+          p_closing: string;
+          p_recipient: string;
+          p_sent: boolean;
+          p_error?: string | null;
+        };
+        Returns: undefined;
       };
     };
     Enums: {

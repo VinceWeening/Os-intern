@@ -18,6 +18,7 @@ export default async function WerkplekLayout({
       cashAllowed={hasPermission(role, "cash.open")}
       canDaily={hasPermission(role, "day.open")}
       canReport={hasPermission(role, "cash.reports")}
+      canAddStaff={hasPermission(role, "users.create")}
     >
       {children}
     </WorkplaceShell>

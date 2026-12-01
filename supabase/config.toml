@@ -32,3 +32,9 @@ max_enrolled_factors = 5
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true
+
+# Accounts from Gebruikersbeheer. The function checks the caller itself through
+# the database (admin + verified authenticator), so gateway JWT checking stays
+# off; it also has to accept the newer non-JWT API keys.
+[functions.admin-users]
+verify_jwt = false

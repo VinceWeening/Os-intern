@@ -1,0 +1,16 @@
+.git/
+.vercel/
+.next/
+node_modules/
+.env*
+.venv/
+__pycache__/
+instance/
+.pytest_cache/
+test-results/
+playwright-report/
+coverage/
+*.tsbuildinfo
+*.stackdump
+supabase/.temp/
+supabase/.branches/

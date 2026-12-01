@@ -21,13 +21,14 @@ export const requireStaff = cache(async () => {
   const factors = (user.factors ?? []).filter(
     (factor) => factor.factor_type === "totp" && factor.status === "verified",
   );
-  const [assurance, { data, error }] = await Promise.all([
+  const [assurance, { data, error }, { data: grants, error: grantsError }] = await Promise.all([
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
     supabase
       .from("profiles")
       .select("*, app_roles(*)")
       .eq("id", user.id)
       .single(),
+    supabase.from("user_permission_grants").select("*").eq("user_id", user.id),
   ]);
   if (
     assurance.error ||
@@ -37,10 +38,6 @@ export const requireStaff = cache(async () => {
   }
   if (error || !data?.active) redirect("/geen-toegang");
   const { app_roles: baseRole, ...profile } = data;
-  const { data: grants, error: grantsError } = await supabase
-    .from("user_permission_grants")
-    .select("*")
-    .eq("user_id", user.id);
   if (grantsError) throw new Error("USER_PERMISSIONS_UNAVAILABLE");
   const role = baseRole ? effectiveRole(baseRole, grants ?? []) : null;
   if (!role) redirect("/geen-toegang");

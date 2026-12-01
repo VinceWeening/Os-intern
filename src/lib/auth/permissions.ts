@@ -71,6 +71,13 @@ export const PERMISSIONS = [
       "Account dat op de kassacomputer blijft ingelogd. Bij elke afslag kiest de medewerker zijn naam. Geldt niet voor beheerders.",
     available: true,
   },
+  {
+    key: "users.create",
+    label: "Medewerkers toevoegen",
+    description:
+      "Nieuwe accounts maken met een rol zonder beheerdertoegang, met alleen rechten die je zelf ook hebt en binnen je eigen vestigingen. Bestaande gebruikers en wachtwoorden blijven bij de beheerder.",
+    available: true,
+  },
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number]["key"];
 export type AccessRole = {
@@ -99,10 +106,26 @@ export function validPermissions(values: unknown): values is Permission[] {
   );
 }
 
-// Shared-account mode is an identity setting and can only be assigned through a role.
+// Shared-account mode is an identity setting and adding people is a
+// management power; both can only be assigned through a role.
 export const EXTRA_PERMISSIONS = PERMISSIONS.filter(
-  (item) => item.key !== "cash.shared_account",
+  (item) => item.key !== "cash.shared_account" && item.key !== "users.create",
 );
+
+// Roles someone may give to a new account. Mirrors private.may_assign_new in
+// the database, which decides; this only keeps the choice list honest.
+export function assignableRoles<T extends AccessRole>(creator: AccessRole, roles: T[]): T[] {
+  if (creator.is_admin) return roles;
+  if (!creator.permissions.includes("users.create")) return [];
+  return roles.filter(
+    (role) =>
+      !role.is_admin &&
+      (!role.all_locations || creator.all_locations) &&
+      role.permissions.every(
+        (key) => key === "cash.shared_account" || creator.permissions.includes(key),
+      ),
+  );
+}
 export function effectiveRole(
   role: AccessRole,
   grants: { permission: string; expires_at: string | null }[],

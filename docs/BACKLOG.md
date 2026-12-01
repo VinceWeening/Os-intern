@@ -23,3 +23,14 @@ Bijgewerkt 3 november 2026. Dit zijn ideeën en vervolgonderdelen, geen open opd
 ## Gewenste navigatie, stapsgewijs
 
 Vandaag · Registraties · Keuken & bestellen · Team & rooster · Auto's & bezorging · Meldingen · Kennis & nieuws · Overzichten · Beheer. Alleen beschikbare en toegestane onderdelen tonen. Printknoppen bij de inhoud; printerinstellingen onder Beheer. Feedback blijft voorlopig onder Mijn account.
+
+
+## Vervolgpunten kassa en medewerkers — 9 november 2026
+
+- **Kassa-afslag en rapportage (lokaal gebouwd).** Toon bij Kassa-afslag standaard de laatste vier kalenderdagen, inclusief vandaag. Toon in Rapportage een maandoverzicht met bovenaan één vestigingskiezer. Open op dag 1 t/m 3 standaard de vorige maand, vanaf dag 4 de huidige maand. Andere maanden blijven selecteerbaar. Voeg per maand en vestiging totalen toe, waaronder omzet, fooi, PAY en PAX. Tel alleen gecontroleerde afslagen mee. Toon na de automatische maandswitch op dag 4 een pop-up als de vorige maand nog ingediende afslagen heeft die op controle wachten voor de geselecteerde vestiging. Vermeld de maand en het aantal, en bied een link naar die afslagen.
+- **Bedraginvoer en telling.** Laat oningevulde bedragen tijdens invoer leeg. Verwerk een leeg bedrag zoals omzet pas bij definitief indienen als 0,00. Bekijk de breedte van de munt- en biljetrijen en gebruik de beschikbare ruimte zonder de invoer onnodig uit te rekken.
+- **Bestandsnamen.** Gebruik de werkdatum in `dd-mm-jjjj-kassaafslag` voor opgeslagen afslagen, ook voor de PDF's in de maanddownload. Vervangt het eerdere formaat `jjjjMMdd-kassaafslag`. Houd bestanden van verschillende vestigingen met dezelfde datum gescheiden.
+- **Gebruikersbeheer.** Toon bestaande effectieve rechten als aangevinkt. Maak zichtbaar of een recht uit de rol of uit een individuele toekenning komt.
+- **Werknemersregister.** Laat werknemers zonder appaccount toevoegen en selecteren bij mee-eters en autoregistratie.
+
+Volgende voorgestelde bouwstappen: bedraginvoer, telling en bestandsnamen → rechtenweergave → werknemersregister.

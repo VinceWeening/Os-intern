@@ -3,6 +3,8 @@ import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth/session";
 import { isSharedAccount } from "@/lib/auth/permissions";
 import { validateDraft, type CashDraft } from "./model";
+import { sendClosingBackup, type BackupOutcome } from "./backup";
+import { mailProblem } from "@/lib/mail/smtp";
 import type { CashSnapshot } from "@/lib/supabase/database.types";
 
 type Result = {
@@ -10,6 +12,7 @@ type Result = {
   fields?: Record<string, string>;
   snapshot?: CashSnapshot;
   uncertain?: boolean;
+  backup?: BackupOutcome["status"];
 };
 function errorMessage(error: { code?: string; message?: string }) {
   if (error.code === "PT409")
@@ -164,6 +167,25 @@ export async function transitionCash(
     );
     return { error: errorMessage(error) };
   }
+  // A reviewed closing goes to the backup address as PDF. The review stands
+  // regardless; a failed backup can be sent again from the closing.
+  const backup =
+    action === "review" ? (await sendClosingBackup(supabase, id)).status : undefined;
   revalidatePath("/kassa-afslag", "layout");
-  return { snapshot: data };
+  return { snapshot: data, backup };
+}
+
+export async function resendCashBackup(
+  id: string,
+): Promise<{ error?: string; success?: string }> {
+  const { supabase } = await requirePermission("cash.review");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Ongeldige afslag." };
+  const outcome = await sendClosingBackup(supabase, id);
+  revalidatePath(`/kassa-afslag/${id}`);
+  if (outcome.status === "sent")
+    return { success: `Backup verstuurd naar ${outcome.recipient}.` };
+  if (outcome.status === "off")
+    return { error: "De backup-mail staat uit. Een beheerder zet hem aan bij Kasformulier instellen." };
+  if (outcome.status === "failed") return { error: mailProblem(outcome.code) };
+  return { error: "Deze afslag kan nu niet als backup worden verstuurd. Vernieuw de pagina." };
 }

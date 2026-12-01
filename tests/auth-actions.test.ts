@@ -7,6 +7,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn(() => { throw new Error('REDIRECT'); }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth/session', () => ({ requireUser: mock.requireUser, requireStaff: mock.requireStaff }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => client }));
 vi.mock('@/lib/config', () => ({ getPublicConfig: () => ({ url: 'https://test.supabase.co', key: 'sb_publishable_fake' }) }));
@@ -60,7 +61,8 @@ describe('MFA server actions', () => {
     expect(mock.challengeAndVerify).toHaveBeenCalledWith({ factorId: 'a', code: '001234' });
   });
   it('opens the workplace directly after a sign-in code, without listing factors again', async () => {
-    await expect(verifyAuthenticator('a', '123456', true)).rejects.toThrow('REDIRECT');
+    // The panel navigates itself; a server-side redirect showed an error first.
+    await expect(verifyAuthenticator('a', '123456', true)).resolves.toEqual({ next: '/kassa-afslag' });
     expect(mock.listFactors).not.toHaveBeenCalled();
   });
 });

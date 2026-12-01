@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserGrantEditor } from "./user-grant-editor";
+import { PasswordReset } from "./password-reset";
 import { ResultMessage } from "./result-message";
+import { usernameOf } from "@/lib/auth/access";
 import { saveUser } from "@/lib/admin/actions";
 import type { AccessRole } from "@/lib/auth/permissions";
 import type {
@@ -55,7 +57,11 @@ export function UserEditor({
           <h2 id="edit-user-title">
             {user.has_profile ? "Gebruiker bewerken" : "Gebruiker activeren"}
           </h2>
-          <p>{user.email}</p>
+          <p>
+            {usernameOf(user.email)
+              ? `Inloggen met gebruikersnaam: ${usernameOf(user.email)}`
+              : user.email}
+          </p>
         </div>
         <button className="button subtle" disabled={busy} onClick={onClose}>
           Sluiten ×
@@ -200,6 +206,10 @@ export function UserEditor({
           <span>→</span>
         </button>
       </form>
+      <PasswordReset
+        userId={user.id}
+        login={usernameOf(user.email) ?? user.email}
+      />
       {user.has_profile ? (
         <UserGrantEditor
           user={user}

@@ -367,3 +367,27 @@ legend {
 .form-calculation-table small { display: block; color: var(--muted); margin-top: 4px; font-size: 11px; font-weight: 400; }
 .form-calculation-table .calculated-row { background: var(--surface-2); font-weight: 600; }
 @media (max-width: 600px) { .form-calculation-table { font-size: 12px; } .form-calculation-table th, .form-calculation-table td { padding: 12px 6px; } }
+
+/* Gebruiker toevoegen, wachtwoord instellen, backup-mail */
+.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); margin-bottom: 16px; }
+.segmented button { min-height: 40px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; }
+.segmented button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.login-field small, .form-stack > div > small { display: block; margin-top: 6px; }
+.password-row { display: flex; gap: 10px; align-items: stretch; }
+.password-row input { flex: 1; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.password-row .button { flex-shrink: 0; }
+.credential-card { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 22px 0 16px; }
+.credential-card > div { border: 1px solid var(--line-strong); border-radius: 8px; padding: 14px 16px; background: var(--surface-2); min-width: 0; }
+.credential-card dt { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.credential-card dd { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; user-select: all; font-variant-numeric: tabular-nums; }
+.password-reset { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 22px; }
+.password-reset h3 { font-size: 15px; font-weight: 500; margin: 0 0 14px; }
+.backup-settings { padding: 26px; margin-top: 24px; scroll-margin-top: 20px; }
+.backup-settings h2 { font-family: var(--font-heading); font-weight: 400; font-size: 25px; margin: 0 0 8px; }
+.backup-status { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; color: var(--muted); margin: 6px 0 18px; }
+.backup-status strong { color: var(--text); font-weight: 500; }
+@media (max-width: 760px) {
+  .password-row { flex-direction: column; }
+  .credential-card { grid-template-columns: 1fr; }
+  .backup-settings { padding: 20px; }
+}

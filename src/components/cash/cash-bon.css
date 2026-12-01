@@ -1,0 +1,109 @@
+/* Het overzicht in het invulscherm als afgescheurde kassabon (6 november 2026,
+   naar het ontwerp "OS Werkplek"). Het papier blijft licht, ook in het donkere
+   thema. De samenvatting en de afdruk gebruiken deze stijl niet. */
+
+/* Het vak zelf wordt onzichtbaar; de bon is het papier. Ruimte voor de schaduw. */
+.cash-entry.paper-cash-entry aside.cash-overview { padding:4px 12px 22px;border:0;border-radius:0;background:transparent;box-shadow:none; }
+
+/* Schaduw op de buitenkant, zodat hij de afgescheurde rand volgt */
+.cash-bon-wrap { filter:drop-shadow(0 1px 1px rgba(0,0,0,.06)) drop-shadow(0 12px 16px rgba(0,0,0,.16)); }
+@media (prefers-color-scheme: dark) {
+  .cash-bon-wrap { filter:drop-shadow(0 14px 20px rgba(0,0,0,.6)); }
+}
+
+.cash-bon {
+  --bon-paper:#fbfaf6;--bon-tx:#2b2925;--bon-mut:#6b665d;--bon-line:rgba(43,41,37,.32);--bon-good:#1a7a3c;--bon-bad:#b3302d;
+  padding:18px 18px 28px;border-radius:12px 12px 0 0;background:var(--bon-paper);color:var(--bon-tx);font-variant-numeric:tabular-nums;
+  /* Gekartelde, afgescheurde onderrand: tandjes van 16 × 8 pixels */
+  -webkit-mask:linear-gradient(#000 0 0) top / 100% calc(100% - 8px) no-repeat,conic-gradient(from -45deg at bottom,#000 90deg,#0000 0) bottom / 16px 8px repeat-x;
+  mask:linear-gradient(#000 0 0) top / 100% calc(100% - 8px) no-repeat,conic-gradient(from -45deg at bottom,#000 90deg,#0000 0) bottom / 16px 8px repeat-x;
+}
+
+/* Kop: naam van de zaak, daaronder vestiging en datum */
+.cash-overview .cash-bon .cash-overview-head { display:block;margin:0 0 10px;padding-bottom:10px;border-bottom:1.5px dashed var(--bon-line);text-align:center; }
+.cash-overview .cash-bon .cash-overview-head h2 { margin:0;font-family:var(--font-heading);font-size:19px;font-weight:700;line-height:1.2;letter-spacing:.1em;text-transform:uppercase;color:var(--bon-tx); }
+.cash-overview .cash-bon .cash-overview-head p { margin:3px 0 0;font-size:11px;color:var(--bon-mut);text-align:center; }
+
+/* Regels: omschrijving links, bedrag rechts, min-tekens grijs */
+.cash-overview .cash-bon .cash-receipt li { padding:3px 0;font-size:13px;color:var(--bon-tx); }
+.cash-overview .cash-bon .cash-receipt li small,
+.cash-overview .cash-bon .calc-sign { color:var(--bon-mut); }
+.cash-overview .cash-bon .overview-total { border-top:1.5px dashed var(--bon-line);color:var(--bon-tx); }
+
+/* Uitkomst groot, zoals het verschil op de bon in het ontwerp */
+.cash-overview .cash-bon .overview-result { align-items:center;margin:10px 0 0;padding:10px 0 2px;border-top:1.5px dashed var(--bon-line);border-radius:0;background:none;box-shadow:none;color:var(--bon-tx); }
+.cash-overview .cash-bon .overview-result strong { font-family:var(--font-heading);font-size:28px;line-height:1; }
+.cash-overview .cash-bon .overview-result.is-good strong { color:var(--bon-good); }
+.cash-overview .cash-bon .overview-result.is-bad strong { color:var(--bon-bad); }
+
+/* Bedrag voor de kassa als omkaderde regel op het papier */
+.cash-overview .cash-bon .overview-register { margin-top:12px;padding:8px 10px;border:1.5px dashed var(--bon-line);border-radius:6px;color:var(--bon-tx); }
+.cash-overview .cash-bon .overview-register small { color:var(--bon-mut); }
+
+/* De bon rolt bij het openen uit de printer, alleen als bewegen mag */
+@media (prefers-reduced-motion: no-preference) {
+  .cash-bon { animation:cash-bon-print .6s cubic-bezier(.05,.7,.1,1) both; }
+}
+@keyframes cash-bon-print {
+  from { clip-path:inset(0 0 100% 0);transform:translateY(-6px); }
+  to { clip-path:inset(0 0 0 0);transform:none; }
+}
+
+/* ---------- Aan het einde: het kastellingformulier als grote, afgescheurde bon ----------
+   Alleen de samenvatting vóór en direct ná het indienen (cash-form.tsx). Het
+   invullen, de detailpagina, het dagoverzicht en de afdruk blijven ongewijzigd. */
+.cash-end-bon { max-width:980px;margin:14px auto 0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.06)) drop-shadow(0 14px 20px rgba(0,0,0,.16)); }
+@media (prefers-color-scheme: dark) {
+  .cash-end-bon { filter:drop-shadow(0 16px 24px rgba(0,0,0,.6)); }
+}
+@media screen {
+  .cash-end-bon .cash-sheet.panel {
+    /* Lichte kleuren op het papier, ook in het donkere thema */
+    --surface:#ffffff;--surface-2:#ffffff;--panel:#fbfaf6;
+    --line:rgba(43,41,37,.22);--line-strong:rgba(43,41,37,.36);--hairline:rgba(43,41,37,.1);
+    --faint:#8a857c;--muted:#6b665d;--text:#2b2925;
+    --accent:#1b1a17;--accent-strong:#000000;
+    --good:#1a7a3c;--good-bg:transparent;--good-line:transparent;
+    --bad:#b3302d;--bad-bg:transparent;--bad-line:transparent;
+    --logo-dark:none;--logo-light:block;
+    --bon-line:rgba(43,41,37,.32);
+    color-scheme:light;
+    margin:0;padding:24px 28px 40px;border:0;border-radius:12px 12px 0 0;background:#fbfaf6;color:var(--text);box-shadow:none;
+    /* Gekartelde, afgescheurde onderrand: grotere tandjes voor de grote bon */
+    -webkit-mask:linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat,conic-gradient(from -45deg at bottom,#000 90deg,#0000 0) bottom / 20px 10px repeat-x;
+    mask:linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat,conic-gradient(from -45deg at bottom,#000 90deg,#0000 0) bottom / 20px 10px repeat-x;
+  }
+  /* Kop als op een bon: gecentreerd, logo bovenaan */
+  .cash-end-bon .cash-sheet .sheet-heading { flex-direction:column-reverse;align-items:center;gap:8px;padding-bottom:14px;border-bottom:1.5px dashed var(--bon-line);text-align:center; }
+  .cash-end-bon .cash-sheet .sheet-heading .eyebrow { letter-spacing:.16em; }
+  .cash-end-bon .cash-sheet .sheet-heading h2 { margin:2px 0 0;font-size:24px;font-weight:700;letter-spacing:.08em;text-transform:uppercase; }
+  /* Gegevens: geen grijze tegels, wel een gestippelde lijn eronder */
+  .cash-end-bon .cash-sheet .sheet-meta { padding:12px 0 14px;border-bottom:1.5px dashed var(--bon-line); }
+  .cash-end-bon .cash-sheet .sheet-meta > div { padding:0;border-radius:0;background:none; }
+  /* Uitkomst groot en gekleurd, kassabedrag in een gestippeld kader */
+  .cash-end-bon .cash-sheet .sheet-result { padding:12px 0;border:0;border-radius:0;background:none; }
+  .cash-end-bon .cash-sheet .sheet-result > strong { font-family:var(--font-heading);font-size:36px;line-height:1.1; }
+  .cash-end-bon .cash-sheet .sheet-register { padding:12px 16px;border:1.5px dashed var(--bon-line);border-radius:6px; }
+  /* Berekening, telling en opmerkingen: gestippelde vakken in plaats van kaarten */
+  .cash-end-bon .cash-sheet .sheet-calc,
+  .cash-end-bon .cash-sheet .sheet-side > * { border:1.5px dashed var(--bon-line);border-radius:6px; }
+  .cash-end-bon .cash-sheet .cash-table .total-row th,
+  .cash-end-bon .cash-sheet .cash-table .total-row td { border-top:1.5px dashed var(--bon-line); }
+  .cash-end-bon .cash-sheet .overview-total,
+  .cash-end-bon .cash-sheet .overview-result { border-top:1.5px dashed var(--bon-line);box-shadow:none;background:none; }
+  .cash-end-bon .cash-sheet .overview-result.is-good { color:var(--good); }
+  .cash-end-bon .cash-sheet .overview-result.is-bad { color:var(--bad); }
+  @media (prefers-reduced-motion: no-preference) {
+    .cash-end-bon .cash-sheet.panel { animation:cash-bon-print .7s cubic-bezier(.05,.7,.1,1) both; }
+  }
+}
+
+/* Smal scherm: de bon onder het formulier, niet over de volle breedte */
+@media (max-width: 999px) {
+  .cash-bon-wrap { max-width:460px;margin:0 auto; }
+}
+
+@media print {
+  .cash-bon-wrap,.cash-end-bon { filter:none; }
+  .cash-bon,.cash-end-bon .cash-sheet { -webkit-mask:none;mask:none;animation:none; }
+}

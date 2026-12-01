@@ -1,0 +1,111 @@
+/* Stappenweergave van de kassa-afslag (6 november 2026), naast de weergave
+   "Eén scherm"; de gebruiker kiest met de schakelaar. Eén blok tegelijk; het
+   overzicht blijft ernaast staan. "Eén scherm" gebruikt deze regels niet. */
+
+/* Weergaveschakelaar rechts in de opslagbalk */
+.cash-save-bar:has(.cash-layout-switch) { justify-content:flex-start;align-items:center; }
+/* Compact, zodat het formulier er niet hoger door wordt (minimaal 24px klikvlak).
+   Specifieker dan .count-mode in cash.css, dat later wordt geladen. */
+.cash-save-bar .cash-layout-switch { margin-left:auto;padding:1px;border-radius:6px; }
+.cash-save-bar .cash-layout-switch button { flex:none;min-height:24px;min-width:0;padding:0 10px;border-radius:5px;font-size:11px;line-height:1; }
+
+/* Stappenbalk; knoppen groeien mee met hun naam */
+.cash-stepper { container:cash-steps / inline-size; }
+.cash-stepper ol { display:flex;gap:6px;margin:0;padding:0;list-style:none; }
+.cash-step { flex:1 1 auto;min-width:0; }
+.cash-step button { width:100%;display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--muted);font-size:13px;font-weight:500;text-align:left;cursor:pointer; }
+.cash-step button:hover:not(:disabled) { border-color:var(--line-strong);color:var(--text); }
+.cash-step button:disabled { cursor:default;opacity:.6; }
+.cash-step-dot { flex:none;display:grid;place-items:center;width:24px;height:24px;border:1.5px solid var(--line-strong);border-radius:50%;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums; }
+.cash-step-label { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.cash-step.is-current button { border-color:var(--accent);color:var(--text);box-shadow:inset 0 0 0 1px var(--accent); }
+.cash-step.is-current .cash-step-dot { border-color:var(--accent);background:var(--accent);color:var(--surface); }
+.cash-step.is-done .cash-step-dot { border-color:var(--good);background:var(--good);color:var(--surface); }
+.cash-step.is-issue .cash-step-dot { border-color:var(--bad);color:var(--bad); }
+.cash-step.is-todo button { background:transparent; }
+/* Boven de samenvatting staat de balk los van het formulier */
+.cash-stepper + .review-bar { margin-top:10px; }
+
+/* Alleen het blok van de huidige stap is zichtbaar */
+.cash-entry.paper-cash-entry [hidden] { display:none !important; }
+.cash-entry.paper-cash-entry.is-steps .cash-form-columns { grid-template-columns:minmax(0,1fr); }
+.cash-entry.paper-cash-entry.is-steps .cash-section { margin-bottom:0; }
+.cash-entry.paper-cash-entry.is-steps .cash-notes { margin-top:12px; }
+.cash-entry.paper-cash-entry.is-steps .cash-overview-actions { display:none; }
+/* Bij Gegevens is de kop nodig, want het blok staat nu alleen */
+.cash-entry.paper-cash-entry.is-steps .cash-identity > legend { position:static;width:auto;height:auto;margin:0 0 6px;overflow:visible;clip:auto;white-space:normal; }
+/* Bedragen niet over de volle breedte uitrekken */
+.cash-entry.paper-cash-entry.is-steps .paper-money-table { max-width:560px; }
+
+/* Alles iets krapper, zodat elke stap op een laptopscherm in beeld past */
+.cash-entry.paper-cash-entry.is-steps .cash-section { padding:10px 14px 12px; }
+.cash-entry.paper-cash-entry.is-steps .cash-section > legend { margin-bottom:6px; }
+.cash-entry.paper-cash-entry.is-steps .count-intro { margin-bottom:2px; }
+.cash-entry.paper-cash-entry.is-steps .count-mode button { min-height:26px; }
+.cash-entry.paper-cash-entry.is-steps .paper-money-input input { min-height:34px; }
+.cash-entry.paper-cash-entry.is-steps .cash-notes textarea { min-height:56px; }
+@container cash-main (min-width: 440px) {
+  /* Omzet en betaalwijzen: velden in twee kolommen */
+  .cash-entry.paper-cash-entry.is-steps .paper-money-table { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;max-width:none; }
+  .cash-entry.paper-cash-entry.is-steps .paper-money-table tbody { display:contents; }
+  .cash-entry.paper-cash-entry.is-steps .paper-money-table tr { display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;align-items:center; }
+  .cash-entry.paper-cash-entry.is-steps .paper-money-table td { width:auto; }
+  /* Toelichting en opmerkingen naast elkaar */
+  .cash-entry.paper-cash-entry.is-steps .cash-notes fieldset:has(#explanation) { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense;gap:4px 16px;align-items:start; }
+  .cash-entry.paper-cash-entry.is-steps .cash-notes fieldset:has(#explanation) > :is(label[for="explanation"], #explanation, #error-explanation) { grid-column:1; }
+  .cash-entry.paper-cash-entry.is-steps .cash-notes fieldset:has(#explanation) > :is(label[for="notes"], #notes, #error-notes) { grid-column:2; }
+}
+
+/* Tellen compact, zodat de hele stap in beeld past */
+.cash-entry.paper-cash-entry.is-steps .denomination-row { grid-template-columns:54px minmax(0,1fr) 66px;gap:6px;padding:0; }
+.cash-entry.paper-cash-entry.is-steps .denomination-row > label,
+.cash-entry.paper-cash-entry.is-steps .denomination-row output { font-size:12.5px; }
+.cash-entry.paper-cash-entry.is-steps .count-stepper { grid-template-columns:26px minmax(0,1fr) 26px; }
+.cash-entry.paper-cash-entry.is-steps .count-stepper input { min-height:28px;padding:2px; }
+.cash-entry.paper-cash-entry.is-steps .denomination-group > h3 { margin:4px 0 2px; }
+/* Buiten de stappen gedraagt deze groep zich alsof hij er niet is */
+.cash-entry.paper-cash-entry .count-summary { display:contents; }
+@container cash-main (min-width: 440px) {
+  /* Biljetten en munten naast elkaar */
+  .cash-entry.paper-cash-entry.is-steps .denomination-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px; }
+  /* Totaal geteld, startsaldo en contant geld in één rij */
+  .cash-entry.paper-cash-entry.is-steps .count-summary { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start;margin-top:8px;padding-top:8px;border-top:1px solid var(--line); }
+  .cash-entry.paper-cash-entry.is-steps .count-summary > * { margin:0;padding:0;border:0; }
+  .cash-entry.paper-cash-entry.is-steps .count-summary .denomination-total,
+  .cash-entry.paper-cash-entry.is-steps .count-summary .paper-net-cash { flex-direction:column;align-items:flex-start;gap:4px; }
+  .cash-entry.paper-cash-entry.is-steps .count-summary .opening-fields > div:first-child { grid-template-columns:minmax(0,1fr);gap:4px; }
+}
+@container cash-main (min-width: 440px) and (max-width: 519px) {
+  /* Twee smalle kolommen: subtotaal per regel weglaten, het totaal staat eronder */
+  .cash-entry.paper-cash-entry.is-steps .denomination-row { grid-template-columns:54px minmax(0,1fr); }
+  .cash-entry.paper-cash-entry.is-steps .denomination-row output { display:none; }
+}
+
+/* Terug/volgende onder de stap op het bureauscherm; smaller doet de onderbalk dit */
+.cash-step-nav { display:none; }
+
+@media screen and (min-width: 1000px) {
+  /* Het formulier loopt precies tot de onderkant van het scherm (--steps-top
+     zet cash-form.tsx), dus de pagina scrolt niet. Links stappenbalk, stap en
+     knoppen; rechts de bon over de volle hoogte. Is een stap toch te hoog, dan
+     scrollt alleen dat blok en blijven knoppen en bon in beeld. */
+  .cash-entry.paper-cash-entry.is-steps { height:calc(100dvh - var(--steps-top, 230px) - 12px);min-height:420px;grid-template-rows:auto minmax(0,max-content) auto 1fr;gap:10px 14px; }
+  .cash-entry.paper-cash-entry.is-steps > :not(.cash-overview) { grid-column:1; }
+  .cash-entry.paper-cash-entry.is-steps > .cash-stepper { grid-row:1; }
+  .cash-entry.paper-cash-entry.is-steps > .cash-identity,
+  .cash-entry.paper-cash-entry.is-steps > .cash-entry-main { grid-row:2;min-height:0;overflow:auto; }
+  .cash-entry.paper-cash-entry.is-steps > .cash-step-nav { grid-row:3; }
+  .cash-entry.paper-cash-entry.is-steps > aside.cash-overview { grid-column:2;grid-row:1 / -1;min-height:0;max-height:none;overflow-y:auto; }
+  .cash-step-nav { display:flex;align-items:center;gap:10px; }
+  .cash-step-nav .cash-step-next { margin-left:auto; }
+  .cash-step-nav .button { justify-content:center;min-height:44px;border-radius:8px;font-size:13px; }
+}
+
+/* Weinig ruimte (telefoon of smalle linkerkolom): alleen de huidige stap met
+   naam, de rest als bolletje. De naam blijft voor schermlezers in aria-label. */
+@container cash-steps (max-width: 560px) {
+  .cash-step { flex:0 0 auto; }
+  .cash-step.is-current { flex:1 1 auto; }
+  .cash-step button { padding:6px 8px; }
+  .cash-step:not(.is-current) .cash-step-label { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap; }
+}

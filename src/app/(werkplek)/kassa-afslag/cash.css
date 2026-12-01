@@ -1051,3 +1051,67 @@
  .cash-form-heading p { display:none; }
  .cash-save-bar { padding:4px 0;margin-bottom:6px; }
 }
+
+/* Maandtabs: elke maand even groot, ook de gekozen maand. */
+.month-tabs { display:flex; align-items:stretch; gap:6px; margin:0 0 14px; }
+.month-tab-list { flex:1; min-width:0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; }
+.month-tab, .month-step { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; min-height:52px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--muted); font-size:14px; font-weight:500; line-height:1.2; }
+.month-tab small { font-size:10px; font-weight:400; color:var(--faint); }
+.month-tab:hover, .month-step:hover { border-color:var(--line-strong); color:var(--text); }
+.month-tab[aria-current="page"] { background:var(--accent); border-color:var(--accent); color:var(--surface); }
+.month-tab[aria-current="page"] small { color:inherit; opacity:.75; }
+.month-step { width:44px; flex:none; font-size:20px; }
+.month-step.is-disabled { opacity:.35; }
+.month-step.is-disabled:hover { border-color:var(--line); color:var(--muted); }
+
+/* Maandoverzicht: per dag de afslag per vestiging. */
+.month-overview { padding:22px; margin-bottom:16px; }
+.month-overview-head { display:flex; flex-wrap:wrap; align-items:center; gap:14px 22px; margin-bottom:14px; }
+.month-overview-head > div:first-child { flex:1; min-width:200px; }
+.month-overview-head h2 { font-family:var(--font-heading); font-weight:400; font-size:26px; margin:0; }
+.month-overview-head h2::first-letter { text-transform:uppercase; }
+.month-summary { margin:4px 0 0; font-size:12px; color:var(--muted); }
+.month-totals { display:flex; gap:10px; margin:0; }
+.month-totals > div { padding:8px 12px; border:1px solid var(--line); border-radius:7px; min-width:110px; }
+.month-totals dt { font-size:10px; color:var(--muted); }
+.month-totals dd { margin:2px 0 0; font-size:15px; font-weight:500; font-variant-numeric:tabular-nums; }
+.month-totals .is-good { border-color:var(--good-line); background:var(--good-bg); color:var(--good); }
+.month-totals .is-bad { border-color:var(--bad-line); background:var(--bad-bg); color:var(--bad); }
+.month-totals .is-good dt, .month-totals .is-bad dt { color:inherit; }
+.month-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:13px; }
+.month-table thead th { text-align:left; font-size:11px; font-weight:500; color:var(--muted); padding:8px 10px; border-bottom:1px solid var(--line); }
+.month-table thead th:first-child, .month-table tbody th { width:118px; }
+.month-table tbody th { text-align:left; font-weight:500; padding:11px 10px; vertical-align:top; white-space:nowrap; }
+.month-table tbody th small { display:block; font-size:10px; font-weight:400; color:var(--muted); margin-top:2px; }
+.month-table td { padding:6px 10px; border-bottom:1px solid var(--hairline); vertical-align:top; }
+.month-table tbody tr:last-child > * { border-bottom:0; }
+.month-table tr.is-today { background:var(--surface-2); }
+.day-closing { display:flex; align-items:center; gap:8px; }
+.day-closing + .day-closing { margin-top:6px; }
+.day-closing-main { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:3px 10px; padding:5px 8px; margin:0 -8px; border-radius:6px; }
+.day-closing-main:hover { background:var(--surface-2); }
+.day-closing-main strong { font-weight:500; font-variant-numeric:tabular-nums; }
+.day-closing-main strong.is-good { color:var(--good); }
+.day-closing-main strong.is-bad { color:var(--bad); }
+.day-closing-main small { width:100%; font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pdf-link { flex:none; font-size:11px; font-weight:600; letter-spacing:.04em; padding:7px 10px; border:1px solid var(--line-strong); border-radius:6px; color:var(--text); background:var(--surface); }
+.pdf-link:hover { border-color:var(--accent); }
+.day-empty { display:inline-block; padding:8px 0; font-size:12px; color:var(--faint); }
+.backup-hint { margin:0 0 6px; }
+.backup-line { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+.backup-line .form-help { margin:0; }
+@media (max-width:760px) {
+ .month-tabs, .month-tab-list { gap:4px; }
+ .month-tab, .month-step { min-height:48px; font-size:13px; }
+ .month-step { width:32px; }
+ .month-overview { padding:16px; }
+ .month-totals { width:100%; }
+ .month-totals > div { flex:1; min-width:0; }
+ .month-overview-head .button { width:100%; }
+ .month-table, .month-table tbody, .month-table tr, .month-table tbody th, .month-table td { display:block; width:auto; }
+ .month-table thead { display:none; }
+ .month-table tbody tr { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:10px; }
+ .month-table tbody th { padding:0 0 4px; width:auto; }
+ .month-table td { padding:6px 0; border-bottom:0; }
+ .month-table td::before { content:attr(data-label); display:block; font-size:10px; color:var(--muted); margin-bottom:2px; text-transform:uppercase; letter-spacing:.05em; }
+}

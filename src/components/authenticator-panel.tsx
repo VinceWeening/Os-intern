@@ -1,14 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { enrollAuthenticator, verifyAuthenticator, removeAuthenticator, type EnrollmentResult } from '@/lib/auth/actions';
+import { devVerifyAuthenticator, enrollAuthenticator, verifyAuthenticator, removeAuthenticator, type EnrollmentResult } from '@/lib/auth/actions';
 
 type Factor = { id: string; friendly_name?: string; created_at: string };
-type Props = { factors: Factor[]; mode: 'challenge' | 'manage' };
+type Props = { factors: Factor[]; mode: 'challenge' | 'manage'; devAuto?: boolean };
 
-export function AuthenticatorPanel({ factors, mode }: Props) {
+export function AuthenticatorPanel({ factors, mode, devAuto = false }: Props) {
   const router = useRouter();
+  // npm run dev with DEV_TOTP_SECRET: confirm automatically, once.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!devAuto || started.current) return;
+    started.current = true;
+    devVerifyAuthenticator().then(result => {
+      if (result.next && !result.error) router.replace(result.next);
+      else if (result.error) setError(result.error);
+    }).catch(() => setError('Automatisch bevestigen (dev) lukte niet. Vul de code zelf in.'));
+  }, [devAuto, router]);
   const [enrollment, setEnrollment] = useState<EnrollmentResult | null>(null);
   const [factorId, setFactorId] = useState(factors[0]?.id ?? '');
   const [code, setCode] = useState('');
@@ -40,8 +50,8 @@ export function AuthenticatorPanel({ factors, mode }: Props) {
       try {
         // When signing in the server redirects to the workplace itself; no extra page loads here.
         const result = await verifyAuthenticator(target, code, mode === 'challenge');
-        if (!result) return;
         if (result.error) setError(result.error);
+        else if (result.next) { router.replace(result.next); return; }
         else {
           setEnrollment(null); setCode(''); setMessage(result.success ?? 'Bevestigd.');
           router.refresh();

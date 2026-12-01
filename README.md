@@ -76,7 +76,15 @@ PWA: Safari → Delen → Zet op beginscherm; desktop via installatiepictogram E
 
 Nieuw: **Gebruikersbeheer** met eigen rollen, vestigingstoewijzing, account blokkeren/activeren, versiecontrole en wijzigingslog. Alleen beheerders kunnen dit gebruiken; Vince is de eerste beheerder. Zie `docs/GEBRUIKERSBEHEER.md` voor bestanden en teststappen.
 
-Nog niet beschikbaar: nieuwe Auth-accounts vanuit de app aanmaken, wachtwoordherstel/MFA-reset, externe bronautomatisering en een geverifieerde productieoplevering. Supabase is lokaal als test gekoppeld; het bestaande OS-logo is verwerkt. De hostingrichting is Render.
+Sinds 9 november 2026 kunnen beheerders in Gebruikersbeheer zelf accounts maken (met gebruikersnaam of e-mail) en een nieuw wachtwoord instellen, via de Edge Function `admin-users` (zie `docs/GEBRUIKERSBEHEER.md`; deploy nog uit te voeren). Nog niet beschikbaar: MFA-reset, externe bronautomatisering en een geverifieerde productieoplevering. Supabase is lokaal als test gekoppeld; het bestaande OS-logo is verwerkt. De hostingrichting is Render.
+
+## Uitbreiding 9 november 2026
+
+- **Kassa-afslag per maand:** gelijke maand-tabs en per dag de afslag per vestiging (status, fooi/tekort, ontbrekende dagen), met maandtotalen.
+- **PDF:** per afslag één knop die een PDF van één A4-pagina downloadt, plus ‘Hele maand als PDF’. Code: `src/lib/cash/pdf.ts`.
+- **Backup-mail:** elke gecontroleerde afslag als PDF naar een adres dat een beheerder instelt bij Kasformulier instellen. Vereist SMTP-instellingen op de server; zie `docs/BACKUP-MAIL.md`.
+- **Inloggen met gebruikersnaam:** spaties en hoofdletters tellen niet mee en de loginpagina legt per oorzaak uit wat er misgaat.
+- Database-update: `supabase/migrations/20261109120000_accounts_backup_mail.sql`.
 
 ## Uitbreiding 2 november 2026
 
@@ -85,3 +93,14 @@ Persoonlijke extra rechten (permanent of met eindmoment) staan in `docs/GEBRUIKE
 Het bestaande OS-logo wordt gebruikt voor het tabblad, de Apple-beginschermknop en de PWA-iconen. Een al geïnstalleerde app kan het oude icoon nog cachen; test de nieuwe iconen ook bij opnieuw toevoegen aan het beginscherm.
 
 Ook beschikbaar: **Idee of fout melden** voor actieve medewerkers en **Dagoverzicht** per vestiging/werkdatum met opmerkingen, autoritten, mee-eters, verspilling en bijbehorende kassa-afslag. Dagrechten stel je in via rollen of persoonlijke uitzonderingen. Zie `docs/DAGOVERZICHT-EN-FEEDBACK.md` voor bestanden, rechten en teststappen. Kassa-concepten vervallen na drie dagen zonder wijziging; lokaal blijft maximaal één herstelkopie per gebruiker/browser bewaard.
+
+
+## OS Werkplek als desktopapp
+
+Open OS Werkplek in Chrome of Edge en kies rechtsboven **App installeren**. Het venster biedt de browserinstallatie aan als die beschikbaar is en toont de menu-instructies voor Chrome, Edge en Safari. Open de geïnstalleerde app vanuit Start of de taakbalk om in een eigen venster zonder adresbalk te werken. Voor dagelijks gebruik installeer je de vaste HTTPS-omgeving. Een lokaal geïnstalleerde versie werkt wanneer de lokale server draait.
+
+De installatielogica staat in src/components/install-app.tsx en blijft via de rootlayout beschikbaar tijdens navigatie. De desktopindeling staat in src/app/desktop-app.css. De bestaande src/app/manifest.ts bepaalt appnaam, OS-iconen en standaloneweergave.
+
+Gecontroleerd op 30 november 2026 met Chrome op desktop en 390×844. De installatieknop, browserprompt, instructies en Escape werken. Installatie als zelfstandig Windows-venster is nog niet afgerond. 179 tests, typecheck en productiebuild geslaagd. Next.js meldt bij starten en bouwen een bekende beveiligingskwetsbaarheid in versie 16.4.3, die een dependency-update vereist vóór een nieuwe productie-uitrol.
+
+Snelheidsgrenzen, meetresultaten en opnieuw testen staan in docs/PERFORMANCE.md.
